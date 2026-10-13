@@ -26,9 +26,7 @@ app.get('/health', async (req, res) => {
 // app.use('/auth', require('./src/routes/auth'));
 
 // Unknown route
-app.use((req, res) => {
-  res.status(404).json({ error: 'Not found' });
-});
+app.use('/auth', require('./src/routes/auth'));
 
 // Central error handler
 app.use((err, req, res, next) => {
