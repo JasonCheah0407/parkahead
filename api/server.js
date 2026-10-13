@@ -1,0 +1,57 @@
+require('dotenv').config(); // must be the first line
+
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const pool = require('./src/config/db');
+
+const app = express();
+
+app.use(helmet());
+app.use(cors());
+app.use(express.json());
+
+// Health check: confirms the server and the database are both working
+app.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', database: 'connected' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ status: 'error', database: 'unreachable' });
+  }
+});
+
+// Routes get added here in later steps, for example:
+// app.use('/auth', require('./src/routes/auth'));
+
+// Unknown route
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Central error handler
+app.use((err, req, res, next) => {
+  console.error(err);
+  const status = err.status || 500;
+  res.status(status).json({
+    error: status < 500 ? err.message : 'Internal server error'
+  });
+});
+
+const port = process.env.PORT || 3000;
+
+async function start() {
+  try {
+    await pool.query('SELECT 1');
+    console.log('Database connected');
+  } catch (err) {
+    console.error('Database connection failed:', err.message);
+    process.exit(1);
+  }
+  app.listen(port, () => {
+    console.log(`API running on http://localhost:${port}`);
+  });
+}
+
+start();
