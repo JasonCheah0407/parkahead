@@ -10,4 +10,5 @@ const pool = mysql.createPool({
   timezone: 'Z' // store and read datetimes as UTC
 });
 
+
 module.exports = pool;
