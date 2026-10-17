@@ -53,6 +53,7 @@ async function start() {
   app.listen(port, () => {
     console.log(`API running on http://localhost:${port}`);
   });
+  require('./src/jobs').start();
 }
 
 start();
