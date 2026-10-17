@@ -28,12 +28,13 @@ const createSchema = z.object({
     .max(MAX_DURATION)
     .refine((n) => n % STEP_MINUTES === 0, 'Duration must be in 30-minute steps'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional(),
+  start_at: z .string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Start time must be HH:mm (24-hour)').optional(),
   simulate_failure: z.boolean().optional() // test the payment-failure path (ignored in production)
 });
 
 // POST /sessions: pay for a parking session, now or scheduled for later
 router.post('/', validate(createSchema), async (req, res, next) => {
-  const { vehicle_id, zone_id, duration_minutes, date, simulate_failure } = req.body;
+  const { vehicle_id, zone_id, duration_minutes, date, start_at, simulate_failure } = req.body;
   const conn = await pool.getConnection();
 
   try {
@@ -72,23 +73,29 @@ router.post('/', validate(createSchema), async (req, res, next) => {
     const open = atMY(dateStr, zone.start_time);
     const close = atMY(dateStr, zone.end_time);
 
-    let status;
-    let start;
-    if (dateStr === today) {
+        let start;
+    if (start_at) {
+      start = atMY(dateStr, `${start_at}:00`);
+      if (start.isBefore(open)) {
+        throw new HttpError(400, `Parking starts at ${zone.start_time.slice(0, 5)}`);
+      }
+      if (!start.isBefore(close)) {
+        throw new HttpError(400, `That is after closing time (${zone.end_time.slice(0, 5)})`);
+      }
+      if (dateStr === today && !start.isAfter(nowMY)) {
+        throw new HttpError(400, 'That start time has already passed');
+      }
+    } else if (dateStr === today) {
       if (!nowMY.isBefore(close)) {
         throw new HttpError(400, 'Operating hours have ended for today');
       }
-      if (nowMY.isBefore(open)) {
-        status = 'SCHEDULED';   // paying before opening: starts automatically at opening time
-        start = open;
-      } else {
-        status = 'ACTIVE';      // already inside operating hours: starts now
-        start = nowMY;
-      }
+      start = nowMY.isBefore(open) ? open : nowMY; // before opening: wait for opening; otherwise start now
     } else {
-      status = 'SCHEDULED';
       start = open;
     }
+
+    // Starts in the future: SCHEDULED. Starts now: ACTIVE.
+    const status = start.isAfter(nowMY) ? 'SCHEDULED' : 'ACTIVE';
 
     const end = start.add(duration_minutes, 'minute');
     if (end.isAfter(close)) {
