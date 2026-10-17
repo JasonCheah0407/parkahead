@@ -27,6 +27,9 @@ app.get('/health', async (req, res) => {
 
 // Unknown route
 app.use('/auth', require('./src/routes/auth'));
+app.use('/vehicles', require('./src/routes/vehicles'));
+app.use('/zones', require('./src/routes/zones'));
+app.use('/sessions', require('./src/routes/sessions'));
 
 // Central error handler
 app.use((err, req, res, next) => {

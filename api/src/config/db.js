@@ -9,6 +9,9 @@ const pool = mysql.createPool({
   connectionLimit: 10,
   timezone: 'Z' // store and read datetimes as UTC
 });
-
+// Make MySQL itself use UTC so CURRENT_TIMESTAMP defaults match the app
+pool.pool.on('connection', (connection) => {
+  connection.query("SET time_zone = '+00:00'");
+});
 
 module.exports = pool;
