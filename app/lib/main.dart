@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/sessions_provider.dart';
+import 'providers/vehicles_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/driver/driver_home.dart';
 import 'screens/officer/officer_home.dart';
 
 void main() {
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => AuthProvider()..tryAutoLogin(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()..tryAutoLogin()),
+        ChangeNotifierProvider(create: (_) => VehiclesProvider()),
+        ChangeNotifierProvider(create: (_) => SessionsProvider()),
+      ],
       child: const ParkAheadApp(),
     ),
   );
