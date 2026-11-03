@@ -90,3 +90,22 @@ CREATE TABLE weather_alerts (
   sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (zone_id) REFERENCES parking_zones(id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE summons (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  vehicle_id INT NULL,
+  plate_number VARCHAR(20) NOT NULL,
+  session_id INT NULL,
+  officer_id INT NOT NULL,
+  zone_id INT NOT NULL,
+  offence VARCHAR(150) NOT NULL,
+  fine_amount DECIMAL(8,2) NOT NULL,
+  status ENUM('UNPAID','PAID') NOT NULL DEFAULT 'UNPAID',
+  issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  paid_at DATETIME NULL,
+  FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
+  FOREIGN KEY (session_id) REFERENCES parking_sessions(id),
+  FOREIGN KEY (officer_id) REFERENCES users(id),
+  FOREIGN KEY (zone_id) REFERENCES parking_zones(id),
+  INDEX idx_summons_plate (plate_number)
+) ENGINE=InnoDB;

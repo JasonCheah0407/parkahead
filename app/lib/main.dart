@@ -8,6 +8,7 @@ import 'screens/driver/driver_home.dart';
 import 'screens/officer/officer_home.dart';
 import 'core/push_service.dart';
 import 'providers/notifications_provider.dart';
+import 'providers/officer_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +20,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => VehiclesProvider()),
         ChangeNotifierProvider(create: (_) => SessionsProvider()),
         ChangeNotifierProvider(create: (_) => NotificationsProvider()),
+        ChangeNotifierProvider(create: (_) => OfficerProvider()),
       ],
       child: const ParkAheadApp(),
     ),

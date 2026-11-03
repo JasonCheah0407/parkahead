@@ -13,7 +13,7 @@ const router = express.Router();
 router.use(auth, requireRole('driver'));
 
 // Assumptions: write these in your report
-const NO_CHARGE_DAYS = [0];     // 0 = Sunday: no charge (confirm against your council's rules)
+const { NO_CHARGE_DAYS } = require('../config/rules');
 const MAX_ADVANCE_DAYS = 7;     // how far ahead a session can be scheduled
 const STEP_MINUTES = 30;        // durations come in 30-minute steps
 const MAX_DURATION = 630;       // 10.5 hours = full 08:00-18:30 window

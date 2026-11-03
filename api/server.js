@@ -32,6 +32,8 @@ app.use('/zones', require('./src/routes/zones'));
 app.use('/sessions', require('./src/routes/sessions'));
 app.use('/users', require('./src/routes/users'));
 app.use('/notifications', require('./src/routes/notifications'));
+app.use('/enforcement', require('./src/routes/enforcement'));
+app.use('/summons', require('./src/routes/summons'));
 
 // Central error handler
 app.use((err, req, res, next) => {
