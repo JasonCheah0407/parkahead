@@ -30,6 +30,8 @@ app.use('/auth', require('./src/routes/auth'));
 app.use('/vehicles', require('./src/routes/vehicles'));
 app.use('/zones', require('./src/routes/zones'));
 app.use('/sessions', require('./src/routes/sessions'));
+app.use('/users', require('./src/routes/users'));
+app.use('/notifications', require('./src/routes/notifications'));
 
 // Central error handler
 app.use((err, req, res, next) => {
@@ -46,6 +48,7 @@ async function start() {
   try {
     await pool.query('SELECT 1');
     console.log('Database connected');
+    require('./src/config/firebase').getMessaging(); // logs whether push is enabled
   } catch (err) {
     console.error('Database connection failed:', err.message);
     process.exit(1);

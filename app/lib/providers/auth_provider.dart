@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/app_user.dart';
+import '../core/push_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   final ApiClient _api = ApiClient.instance;
@@ -45,6 +46,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await PushService.instance.unregister(); // needs the login token, so do it first
     await _api.clearToken();
     user = null;
     notifyListeners();

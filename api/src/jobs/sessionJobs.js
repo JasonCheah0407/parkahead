@@ -1,67 +1,63 @@
 const pool = require('../config/db');
 
-/**
- * SCHEDULED -> ACTIVE once activation time has arrived.
- * start_time uses the planned activation time, so a session always ends when it
- * was meant to, even if the server was briefly down at 08:00.
- * Returns the ids it changed (Week 4 uses these to send notifications).
- */
-async function activateDueSessions(nowSql) {
+async function details(ids) {
+  if (ids.length === 0) return [];
+  const [rows] = await pool.query(
+    `SELECT s.id, s.end_time, z.name AS zone_name, v.user_id, v.plate_number
+     FROM parking_sessions s
+     JOIN vehicles v ON v.id = s.vehicle_id
+     JOIN parking_zones z ON z.id = s.zone_id
+     WHERE s.id IN (?)`,
+    [ids]
+  );
+  return rows;
+}
+
+// Lock the matching rows, change them in one transaction, then return their details
+async function transition(selectSql, selectParams, updateSql) {
   const conn = await pool.getConnection();
+  let ids = [];
   try {
     await conn.beginTransaction();
-
-    const [due] = await conn.execute(
-      "SELECT id FROM parking_sessions WHERE status = 'SCHEDULED' AND activation_at <= ? FOR UPDATE",
-      [nowSql]
-    );
-
-    const ids = due.map((r) => r.id);
-    if (ids.length > 0) {
-      await conn.query(
-        `UPDATE parking_sessions
-         SET status = 'ACTIVE',
-             start_time = activation_at,
-             end_time = DATE_ADD(activation_at, INTERVAL duration_minutes MINUTE)
-         WHERE id IN (?)`,
-        [ids]
-      );
-    }
-
+    const [due] = await conn.execute(selectSql, selectParams);
+    ids = due.map((r) => r.id);
+    if (ids.length > 0) await conn.query(updateSql, [ids]);
     await conn.commit();
-    return ids;
   } catch (err) {
     await conn.rollback().catch(() => {});
     throw err;
   } finally {
     conn.release();
   }
+  return details(ids);
 }
 
-/** ACTIVE -> EXPIRED once end_time has passed. */
-async function expireDueSessions(nowSql) {
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
+// SCHEDULED -> ACTIVE once the activation time has arrived
+const activateDueSessions = (nowSql) =>
+  transition(
+    "SELECT id FROM parking_sessions WHERE status = 'SCHEDULED' AND activation_at <= ? FOR UPDATE",
+    [nowSql],
+    `UPDATE parking_sessions
+     SET status = 'ACTIVE', start_time = activation_at,
+         end_time = DATE_ADD(activation_at, INTERVAL duration_minutes MINUTE)
+     WHERE id IN (?)`
+  );
 
-    const [due] = await conn.execute(
-      "SELECT id FROM parking_sessions WHERE status = 'ACTIVE' AND end_time <= ? FOR UPDATE",
-      [nowSql]
-    );
+// ACTIVE sessions ending soon: flag them so the warning is only sent once
+const warnExpiringSessions = (nowSql, soonSql) =>
+  transition(
+    `SELECT id FROM parking_sessions
+     WHERE status = 'ACTIVE' AND expiry_warned = 0 AND end_time > ? AND end_time <= ? FOR UPDATE`,
+    [nowSql, soonSql],
+    'UPDATE parking_sessions SET expiry_warned = 1 WHERE id IN (?)'
+  );
 
-    const ids = due.map((r) => r.id);
-    if (ids.length > 0) {
-      await conn.query("UPDATE parking_sessions SET status = 'EXPIRED' WHERE id IN (?)", [ids]);
-    }
+// ACTIVE -> EXPIRED once the end time has passed
+const expireDueSessions = (nowSql) =>
+  transition(
+    "SELECT id FROM parking_sessions WHERE status = 'ACTIVE' AND end_time <= ? FOR UPDATE",
+    [nowSql],
+    "UPDATE parking_sessions SET status = 'EXPIRED' WHERE id IN (?)"
+  );
 
-    await conn.commit();
-    return ids;
-  } catch (err) {
-    await conn.rollback().catch(() => {});
-    throw err;
-  } finally {
-    conn.release();
-  }
-}
-
-module.exports = { activateDueSessions, expireDueSessions };
+module.exports = { activateDueSessions, warnExpiringSessions, expireDueSessions };

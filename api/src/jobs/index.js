@@ -1,23 +1,63 @@
 const cron = require('node-cron');
+const dayjs = require('dayjs');
 const clock = require('../utils/clock');
-const { toSql } = require('../utils/time');
-const { activateDueSessions, expireDueSessions } = require('./sessionJobs');
+const { toSql, inMY } = require('../utils/time');
+const notifications = require('../services/notificationService');
+const { activateDueSessions, warnExpiringSessions, expireDueSessions } = require('./sessionJobs');
 
+const WARN_MINUTES = 10;
 let running = false;
+
+const hm = (d) => inMY(d).format('h:mm A');
+const who = (s) => `${s.zone_name} (${s.plate_number})`;
+
+async function notifyAll(rows, build) {
+  await Promise.all(rows.map((s) => notifications.send(s.user_id, build(s))));
+}
 
 async function tick() {
   if (running) return; // never let two runs overlap
   running = true;
   try {
-    const nowSql = toSql(clock.now());
+    const now = clock.now();
+    const nowSql = toSql(now);
+    const soonSql = toSql(now.add(WARN_MINUTES, 'minute'));
 
-    // Activate first, then expire, so a session that is already past its
-    // end time (e.g. server was down all day) goes straight to EXPIRED
     const activated = await activateDueSessions(nowSql);
+    const warned = await warnExpiringSessions(nowSql, soonSql);
     const expired = await expireDueSessions(nowSql);
 
-    if (activated.length) console.log(`[jobs] activated sessions: ${activated.join(', ')}`);
-    if (expired.length) console.log(`[jobs] expired sessions: ${expired.join(', ')}`);
+    // If a session was already over when we got to it (server was down), skip
+    // "started": the "expired" message covers it
+    const startedNow = activated.filter((s) => dayjs(s.end_time).isAfter(now));
+
+    await notifyAll(startedNow, (s) => ({
+      type: 'session_started',
+      title: 'Parking started',
+      body: `Your session at ${who(s)} is now active until ${hm(s.end_time)}.`,
+      data: { sessionId: s.id }
+    }));
+
+    await notifyAll(warned, (s) => {
+      const mins = Math.max(1, Math.ceil(dayjs(s.end_time).diff(now, 'minute', true)));
+      return {
+        type: 'session_expiring',
+        title: 'Parking ending soon',
+        body: `Your session at ${who(s)} ends in ${mins} min (at ${hm(s.end_time)}).`,
+        data: { sessionId: s.id }
+      };
+    });
+
+    await notifyAll(expired, (s) => ({
+      type: 'session_expired',
+      title: 'Parking expired',
+      body: `Your session at ${who(s)} has ended. Start a new session or move your vehicle to avoid a summons.`,
+      data: { sessionId: s.id }
+    }));
+
+    if (activated.length) console.log(`[jobs] activated: ${activated.map((s) => s.id).join(', ')}`);
+    if (warned.length) console.log(`[jobs] expiry warning: ${warned.map((s) => s.id).join(', ')}`);
+    if (expired.length) console.log(`[jobs] expired: ${expired.map((s) => s.id).join(', ')}`);
   } catch (err) {
     console.error('[jobs] run failed:', err.message);
   } finally {
@@ -26,7 +66,7 @@ async function tick() {
 }
 
 function start() {
-  tick(); // catch up immediately on startup (also handy for testing)
+  tick(); // catch up straight away on startup (also handy for testing)
   cron.schedule('* * * * *', tick, { timezone: 'Asia/Kuala_Lumpur' });
   console.log('Session jobs scheduled (every minute)');
 }
