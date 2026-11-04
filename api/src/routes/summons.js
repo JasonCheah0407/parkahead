@@ -11,6 +11,8 @@ const { normalizePlate, isValidPlate } = require('../utils/plate');
 const { OFFENCES, DUPLICATE_SUMMONS_MINUTES } = require('../config/rules');
 const { assess } = require('../services/enforcementService');
 const notifications = require('../services/notificationService');
+const { parseId } = require('../utils/params');
+const paymentService = require('../services/paymentService');
 
 const router = express.Router();
 router.use(auth);
@@ -158,4 +160,82 @@ router.get('/', requireRole('officer'), async (req, res, next) => {
   }
 });
 
+// GET /summons/mine: summonses issued to plates registered to me
+router.get('/mine', requireRole('driver'), async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT sm.id, sm.plate_number, sm.offence, sm.fine_amount, sm.status,
+              sm.issued_at, sm.paid_at, z.name AS zone_name, u.name AS officer_name
+       FROM summons sm
+       JOIN parking_zones z ON z.id = sm.zone_id
+       JOIN users u ON u.id = sm.officer_id
+       WHERE sm.plate_number IN (SELECT plate_number FROM vehicles WHERE user_id = ?)
+       ORDER BY (sm.status = 'UNPAID') DESC, sm.issued_at DESC, sm.id DESC
+       LIMIT 100`,
+      [req.user.id]
+    );
+    res.json({
+      summons: rows.map((r) => ({ ...r, fine_amount: Number(r.fine_amount) })),
+      unpaid_count: rows.filter((r) => r.status === 'UNPAID').length
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /summons/:id/pay: pay one of my summonses (simulated payment)
+router.post('/:id/pay', requireRole('driver'), async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    const id = parseId(req.params.id);
+    const simulateFailure = !!req.body && req.body.simulate_failure === true;
+
+    await conn.beginTransaction();
+
+    // Only summonses issued to a plate that is registered to this driver
+    const [own] = await conn.execute(
+      `SELECT sm.id FROM summons sm
+       JOIN vehicles v ON v.plate_number = sm.plate_number
+       WHERE sm.id = ? AND v.user_id = ?`,
+      [id, req.user.id]
+    );
+    if (own.length === 0) throw new HttpError(404, 'Summons not found');
+
+    // Lock the row so a double-tap or two phones cannot pay it twice
+    const [rows] = await conn.execute(
+      'SELECT status, fine_amount FROM summons WHERE id = ? FOR UPDATE',
+      [id]
+    );
+    if (rows[0].status === 'PAID') {
+      throw new HttpError(409, 'This summons has already been paid');
+    }
+
+    const amount = Number(rows[0].fine_amount);
+    const payment = await paymentService.charge({
+      userId: req.user.id,
+      amount,
+      simulateFailure
+    });
+    if (!payment.success) throw new HttpError(402, 'Payment failed. Please try again.');
+
+    const paidAt = clock.now();
+    const paidSql = toSql(paidAt);
+    await conn.execute("UPDATE summons SET status = 'PAID', paid_at = ? WHERE id = ?", [
+      paidSql,
+      id
+    ]);
+    await conn.execute(
+      "INSERT INTO payments (user_id, type, reference_id, amount, status, paid_at) VALUES (?, 'SUMMONS', ?, ?, 'SUCCESS', ?)",
+      [req.user.id, id, amount, paidSql]
+    );
+
+    await conn.commit();
+    res.json({ summons: { id, status: 'PAID', fine_amount: amount, paid_at: paidAt.toDate() } });
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    conn.release();
+  }
+});
 module.exports = router;
