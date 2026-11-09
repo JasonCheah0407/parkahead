@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/demo_provider.dart';
 import 'providers/location_provider.dart';
 import 'providers/notification_prefs_provider.dart';
 import 'providers/settings_provider.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider(create: (_) => NotificationPrefsProvider()),
         ChangeNotifierProvider(create: (_) => LocationProvider()),
+        ChangeNotifierProvider(create: (_) => DemoProvider()),
         ChangeNotifierProvider(create: (_) => AuthProvider()..tryAutoLogin()),
         ChangeNotifierProvider(create: (_) => VehiclesProvider()),
         ChangeNotifierProvider(create: (_) => SessionsProvider()),

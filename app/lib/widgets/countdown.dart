@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../core/format.dart';
 
 class Countdown extends StatefulWidget {
   final DateTime end;
@@ -15,7 +16,7 @@ class _CountdownState extends State<Countdown> {
   late Duration _left;
 
   Duration _compute() {
-    final d = widget.end.difference(DateTime.now());
+    final d = widget.end.difference(appNow());
     return d.isNegative ? Duration.zero : d;
   }
 

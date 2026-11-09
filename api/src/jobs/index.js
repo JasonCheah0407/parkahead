@@ -70,7 +70,8 @@ function start() {
   cron.schedule('* * * * *', tick, { timezone: 'Asia/Kuala_Lumpur' });
   console.log('Session jobs scheduled (every minute)');
 
-  if (weatherJob.isConfigured()) {
+  // In demo mode the weather can be faked, so the job runs even without an API key
+  if (weatherJob.isConfigured() || process.env.DEMO_MODE === 'true') {
     weatherJob.tick();
     cron.schedule('*/10 * * * *', weatherJob.tick, { timezone: 'Asia/Kuala_Lumpur' });
     console.log('Weather alert job scheduled (every 10 minutes)');

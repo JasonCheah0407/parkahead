@@ -45,6 +45,7 @@ app.use('/enforcement', require('./routes/enforcement'));
 app.use('/summons', require('./routes/summons'));
 app.use('/payments', require('./routes/payments'));
 app.use('/weather', require('./routes/weather'));
+app.use('/demo', require('./routes/demo')); // 404 unless the server runs with DEMO_MODE=true
 
 // Unknown route
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));

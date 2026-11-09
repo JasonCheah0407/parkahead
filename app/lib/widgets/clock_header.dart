@@ -65,6 +65,25 @@ class _ClockHeaderState extends State<ClockHeader> {
               fontFeatures: const [FontFeature.tabularFigures()],
             )),
         Text(fmtDate(now), style: theme.textTheme.bodyMedium),
+        if (demoClockOffset != Duration.zero) ...[
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.tertiaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.science_outlined, size: 14, color: theme.colorScheme.onTertiaryContainer),
+                const SizedBox(width: 4),
+                Text('Demo clock',
+                    style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onTertiaryContainer)),
+              ],
+            ),
+          ),
+        ],
         if (widget.showStatus) ...[
           const SizedBox(height: 8),
           Builder(builder: (context) {

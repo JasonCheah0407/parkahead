@@ -5,6 +5,7 @@ import '../../core/push_service.dart';
 import '../../core/shortcut_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/my_payments_provider.dart';
+import '../../providers/demo_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/my_summons_provider.dart';
 import '../../providers/notification_prefs_provider.dart';
@@ -119,9 +120,11 @@ class _DriverHomeState extends State<DriverHome> {
       if (!mounted) return;
       context.read<NotificationsProvider>().load(silent: true);
       context.read<MySummonsProvider>().load(silent: true);
+      context.read<DemoProvider>().refresh(); // no-op unless the server runs demo mode
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DemoProvider>().refresh();
       context.read<VehiclesProvider>().load();
       context.read<SessionsProvider>().load();
       context.read<NotificationsProvider>().load();
@@ -153,6 +156,7 @@ class _DriverHomeState extends State<DriverHome> {
     context.read<MyPaymentsProvider>().clear();
     context.read<NotificationPrefsProvider>().clear();
     context.read<LocationProvider>().stop();
+    context.read<DemoProvider>().clear();
     ShortcutService.instance.clear();
     await context.read<AuthProvider>().logout();
   }

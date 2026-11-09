@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/shortcut_service.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/demo_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/officer_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -23,11 +25,16 @@ class _OfficerHomeState extends State<OfficerHome> {
   static const _titles = ['Home', 'Check vehicle', 'Summons', 'Payments'];
   int _tab = OfficerTab.home;
   final _pages = PageController();
+  Timer? _demoPoll;
 
   @override
   void initState() {
     super.initState();
     ShortcutService.instance.pending.addListener(_onShortcut); // shortcuts tapped while the app is open
+    // Keeps the demo clock in step with the server (does nothing unless the server runs demo mode)
+    _demoPoll = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) context.read<DemoProvider>().refresh();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final p = context.read<OfficerProvider>();
       p.loadSetup();
@@ -35,6 +42,7 @@ class _OfficerHomeState extends State<OfficerHome> {
       p.loadSummons();
       p.loadPayments();
       context.read<LocationProvider>().start(); // ready before the patrol zone page opens
+      context.read<DemoProvider>().refresh();
       ShortcutService.instance.setForOfficer();
       _onShortcut(); // the app may have been launched from a shortcut
     });
@@ -43,6 +51,7 @@ class _OfficerHomeState extends State<OfficerHome> {
   @override
   void dispose() {
     ShortcutService.instance.pending.removeListener(_onShortcut);
+    _demoPoll?.cancel();
     _pages.dispose();
     super.dispose();
   }
@@ -83,6 +92,7 @@ class _OfficerHomeState extends State<OfficerHome> {
   Future<void> _logout() async {
     context.read<OfficerProvider>().clear();
     context.read<LocationProvider>().stop();
+    context.read<DemoProvider>().clear();
     ShortcutService.instance.clear();
     await context.read<AuthProvider>().logout();
   }

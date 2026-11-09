@@ -260,7 +260,7 @@ class _ActiveCard extends StatelessWidget {
     final theme = Theme.of(context);
     final end = session.plannedEnd;
     final start = session.startTime ?? session.activationAt;
-    final left = end.difference(DateTime.now());
+    final left = end.difference(appNow());
     final ending = left.inMinutes < warnMinutes;
     final color = ending ? Colors.orange.shade800 : Colors.green.shade700;
     final total = end.difference(start).inSeconds;

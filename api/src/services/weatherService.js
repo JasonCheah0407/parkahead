@@ -1,14 +1,20 @@
 // Thin client for OpenWeatherMap "current weather" (free tier)
+const demo = require('../utils/demoState');
+const demoWeather = require('./demoWeather');
 const API_URL = 'https://api.openweathermap.org/data/2.5/weather';
 const TIMEOUT_MS = 8000;
 
-const isConfigured = () => Boolean(process.env.OPENWEATHER_API_KEY);
+// Demo mode can fake the weather, so it works even without an API key or internet
+const isConfigured = () => Boolean(process.env.OPENWEATHER_API_KEY) || Boolean(demo.weatherScenario());
 
 // Only wet weather is worth an alert to someone who parked outdoors:
 // 2xx thunderstorm, 3xx drizzle, 5xx rain
 const isAlertable = (code) => code >= 200 && code < 600;
 
 async function currentWeather(lat, lon) {
+  const fake = demo.weatherScenario();
+  if (fake) return demoWeather.currentWeather(fake);
+
   const url = new URL(API_URL);
   url.searchParams.set('lat', lat);
   url.searchParams.set('lon', lon);
@@ -46,6 +52,9 @@ const pick = (w) => ({ code: w.id, main: w.main, description: w.description });
 // Results are cached so many drivers in the same zone cost one API call, and the
 // API key never leaves the server.
 async function zoneWeather(zone) {
+  const fake = demo.weatherScenario();
+  if (fake) return demoWeather.zoneWeather(fake); // demo mode: no cache, no network
+
   const hit = cache.get(zone.id);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
 
