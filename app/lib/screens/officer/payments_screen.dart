@@ -13,7 +13,8 @@ class PaymentsScreen extends StatefulWidget {
 }
 
 class _PaymentsScreenState extends State<PaymentsScreen> {
-  final _filter = TextEditingController();
+  final _filter = TextEditingController(); // plate filter (asks the server)
+  String _type = 'ALL'; // ALL, SESSION (parking), SUMMONS. Filters what the plate filter returned
 
   @override
   void dispose() {
@@ -36,6 +37,11 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   Widget build(BuildContext context) {
     return Consumer<OfficerProvider>(
       builder: (context, p, _) {
+        final items = p.payments.where((x) => _type == 'ALL' || x.type == _type).toList();
+        final emptyText = p.payments.isEmpty
+            ? 'No payments found.'
+            : (_type == 'SESSION' ? 'No parking payments found.' : 'No summons payments found.');
+
         return Column(
           children: [
             Padding(
@@ -52,6 +58,18 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'ALL', label: Text('All')),
+                  ButtonSegment(value: 'SESSION', label: Text('Parking')),
+                  ButtonSegment(value: 'SUMMONS', label: Text('Summons')),
+                ],
+                selected: {_type},
+                onSelectionChanged: (s) => setState(() => _type = s.first),
+              ),
+            ),
             Expanded(
               child: Builder(builder: (context) {
                 if (p.paymentsLoading && p.payments.isEmpty) {
@@ -62,22 +80,22 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                 }
                 return RefreshIndicator(
                   onRefresh: () => p.loadPayments(silent: true),
-                  child: p.payments.isEmpty
+                  child: items.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [
-                            SizedBox(height: 100),
-                            Icon(Icons.receipt_long, size: 64),
-                            SizedBox(height: 12),
-                            Text('No payments found.', textAlign: TextAlign.center),
+                          children: [
+                            const SizedBox(height: 100),
+                            const Icon(Icons.receipt_long, size: 64),
+                            const SizedBox(height: 12),
+                            Text(emptyText, textAlign: TextAlign.center),
                           ],
                         )
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          itemCount: p.payments.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemCount: items.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
                           itemBuilder: (_, i) {
-                            final pay = p.payments[i];
+                            final pay = items[i];
                             final isSession = pay.type == 'SESSION';
                             return ListTile(
                               leading: CircleAvatar(

@@ -36,17 +36,20 @@ class VehiclesProvider extends ChangeNotifier {
   }
 
   // Each write returns null on success, or an error message
-  Future<String?> add(String plate, String? type) => _write(() => _dio.post('/vehicles', data: _body(plate, type)));
+  Future<String?> add(String plate, String? type, {String? color}) =>
+      _write(() => _dio.post('/vehicles', data: _body(plate, type, color)));
 
-  Future<String?> update(int id, String plate, String? type) =>
-      _write(() => _dio.put('/vehicles/$id', data: _body(plate, type)));
+  Future<String?> update(int id, String plate, String? type, {String? color}) =>
+      _write(() => _dio.put('/vehicles/$id', data: _body(plate, type, color)));
 
   Future<String?> delete(int id) => _write(() => _dio.delete('/vehicles/$id'));
 
   // The server rejects null for optional fields, so leave the key out instead
-  Map<String, dynamic> _body(String plate, String? type) => {
+  // (no colour key means "no colour": the server clears it)
+  Map<String, dynamic> _body(String plate, String? type, String? color) => {
         'plate_number': plate,
         if (type != null && type.isNotEmpty) 'vehicle_type': type,
+        'color': ?color,
       };
 
   Future<String?> _write(Future<dynamic> Function() request) async {

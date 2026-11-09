@@ -5,6 +5,13 @@ CREATE TABLE users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('driver','officer') NOT NULL DEFAULT 'driver',
   fcm_token VARCHAR(255) NULL,
+  -- Which notifications the driver wants (all on by default)
+  notify_session_started TINYINT(1) NOT NULL DEFAULT 1,
+  notify_session_expiring TINYINT(1) NOT NULL DEFAULT 1,
+  notify_session_expired TINYINT(1) NOT NULL DEFAULT 1,
+  notify_summons TINYINT(1) NOT NULL DEFAULT 1,
+  notify_weather TINYINT(1) NOT NULL DEFAULT 1,
+  expiry_warn_minutes TINYINT UNSIGNED NOT NULL DEFAULT 10, -- 5, 10 or 15
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -13,6 +20,7 @@ CREATE TABLE vehicles (
   user_id INT NOT NULL,
   plate_number VARCHAR(20) NOT NULL UNIQUE,
   vehicle_type VARCHAR(30) NULL,
+  color VARCHAR(20) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -55,23 +63,6 @@ CREATE TABLE payments (
   FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE summons (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  vehicle_id INT NOT NULL,
-  session_id INT NULL,
-  officer_id INT NOT NULL,
-  zone_id INT NOT NULL,
-  offence VARCHAR(150) NOT NULL,
-  fine_amount DECIMAL(8,2) NOT NULL,
-  status ENUM('UNPAID','PAID') NOT NULL DEFAULT 'UNPAID',
-  issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  paid_at DATETIME NULL,
-  FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
-  FOREIGN KEY (session_id) REFERENCES parking_sessions(id),
-  FOREIGN KEY (officer_id) REFERENCES users(id),
-  FOREIGN KEY (zone_id) REFERENCES parking_zones(id)
-) ENGINE=InnoDB;
-
 CREATE TABLE notifications (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -88,7 +79,8 @@ CREATE TABLE weather_alerts (
   zone_id INT NOT NULL,
   condition_code INT NOT NULL,
   sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (zone_id) REFERENCES parking_zones(id)
+  FOREIGN KEY (zone_id) REFERENCES parking_zones(id),
+  INDEX idx_zone_condition_sent (zone_id, condition_code, sent_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE summons (

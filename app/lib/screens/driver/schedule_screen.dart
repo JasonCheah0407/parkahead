@@ -9,10 +9,16 @@ import '../../providers/sessions_provider.dart';
 import '../../providers/vehicles_provider.dart';
 import '../../widgets/error_view.dart';
 import 'payment_result_screen.dart';
+import 'zone_picker_screen.dart';
 import 'vehicle_dialog.dart';
 
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key});
+  /// Optional shortcuts from the Home screen
+  final int? initialVehicleId;
+  final int? initialZoneId;
+  final DateTime? initialStart; // Malaysia-time fields; turns on "choose date and start time"
+
+  const ScheduleScreen({super.key, this.initialVehicleId, this.initialZoneId, this.initialStart});
 
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
@@ -63,7 +69,28 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
     final vehicles = context.read<VehiclesProvider>().vehicles;
     if (vehicles.isNotEmpty) _vehicleId = vehicles.first.id;
+    if (vehicles.any((v) => v.id == widget.initialVehicleId)) _vehicleId = widget.initialVehicleId;
+    _zoneId = widget.initialZoneId;
+
+    final s = widget.initialStart;
+    if (s != null) {
+      final d = DateTime(s.year, s.month, s.day);
+      if (!d.isBefore(_today) && d.weekday != DateTime.sunday) {
+        _date = d;
+        _chooseStart = true;
+        _startTime = TimeOfDay(hour: s.hour, minute: s.minute);
+      }
+    }
     _fetchZones();
+  }
+
+  Future<void> _pickZone() async {
+    final id = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => ZonePickerScreen(zones: _zones!, selectedId: _zoneId),
+      ),
+    );
+    if (id != null && mounted) setState(() => _zoneId = id);
   }
 
   Future<void> _fetchZones() async {
@@ -100,21 +127,48 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (picked != null) setState(() => _date = picked);
   }
 
-  Future<void> _toggleStart(bool on) async {
-    if (!on) {
-      setState(() => _chooseStart = false);
-      return;
+  // Is parking free in this zone right now? (Sunday, before opening, or after closing)
+  bool _isClosedNow(ParkingZone z) {
+    final now = nowMy();
+    if (now.weekday == DateTime.sunday) return true;
+    int minutes(String hhmm) {
+      final p = hhmm.split(':');
+      return int.parse(p[0]) * 60 + int.parse(p[1]);
     }
-    final t = await showTimePicker(
-      context: context,
-      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
-    );
-    if (t != null) {
-      setState(() {
-        _chooseStart = true;
-        _startTime = t;
-      });
+
+    final cur = now.hour * 60 + now.minute;
+    return cur < minutes(z.startTime) || cur >= minutes(z.endTime);
+  }
+
+  // Today, or the next charged day when today is a Sunday (no charge on Sundays)
+  DateTime get _defaultDate {
+    var d = _today;
+    while (d.weekday == DateTime.sunday) {
+      d = DateTime(d.year, d.month, d.day + 1);
     }
+    return d;
+  }
+
+  // A sensible first start time: the next half hour if the date is today, else 09:00
+  TimeOfDay _suggestedStart() {
+    final now = nowMy();
+    final isToday = DateFormat('yyyy-MM-dd').format(_date) == DateFormat('yyyy-MM-dd').format(_today);
+    if (!isToday) return const TimeOfDay(hour: 9, minute: 0);
+    final mins = ((now.hour * 60 + now.minute) ~/ 30 + 1) * 30;
+    final t = mins.clamp(8 * 60, 18 * 60);
+    return TimeOfDay(hour: t ~/ 60, minute: t % 60);
+  }
+
+  // Date and start time are chosen together: turning this on reveals both
+  void _toggleStart(bool on) {
+    setState(() {
+      _chooseStart = on;
+      if (on) {
+        _startTime ??= _suggestedStart();
+      } else {
+        _date = _defaultDate; // back to "start now / when parking opens"
+      }
+    });
   }
 
   Future<void> _editStart() async {
@@ -172,7 +226,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Schedule parking')),
+      appBar: AppBar(title: const Text('Pay parking')),
       body: _body(context),
     );
   }
@@ -196,7 +250,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final vehicles = context.watch<VehiclesProvider>().vehicles;
     final selectedVehicle = vehicles.any((v) => v.id == _vehicleId) ? _vehicleId : null;
     final zone = _zone;
-    final canSubmit = !_submitting && selectedVehicle != null && zone != null;
+    // Outside operating hours parking is free, so "start now" has nothing to pay for.
+    // Paying is only offered once the driver has chosen a start time.
+    final freeNow = zone != null && !_chooseStart && _isClosedNow(zone);
+    final canSubmit = !_submitting && selectedVehicle != null && zone != null && !freeNow;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -217,7 +274,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           )
         else
           DropdownButtonFormField<int>(
-            value: selectedVehicle,
+            key: ValueKey(selectedVehicle),
+            initialValue: selectedVehicle,
             isExpanded: true,
             decoration: const InputDecoration(border: OutlineInputBorder()),
             hint: const Text('Select a vehicle'),
@@ -232,54 +290,90 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             onChanged: (v) => setState(() => _vehicleId = v),
           ),
         _label('Parking zone'),
-        DropdownButtonFormField<int>(
-          value: zone?.id,
-          isExpanded: true,
-          decoration: InputDecoration(
-            border: const OutlineInputBorder(),
-            helperText: zone == null ? null : 'Operating hours ${zone.startTime}–${zone.endTime}',
-          ),
-          hint: const Text('Select a zone'),
-          items: _zones!
-              .map((z) => DropdownMenuItem(
-                    value: z.id,
-                    child: Text('${z.name} · ${fmtMoney(z.ratePerHour)}/hr',
-                        overflow: TextOverflow.ellipsis),
-                  ))
-              .toList(),
-          onChanged: (v) => setState(() => _zoneId = v),
-        ),
-        _label('Date'),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.calendar_today),
-            title: Text(fmtDate(_date)),
+            leading: const Icon(Icons.location_on),
+            title: Text(zone?.name ?? 'Select a parking zone',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: zone == null
+                ? const Text('Choose on the map or from the list')
+                : Text('${fmtMoney(zone.ratePerHour)}/hr · '
+                    'Operating hours ${zone.startTime}–${zone.endTime}'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: _pickDate,
+            onTap: _pickZone,
           ),
         ),
-        _label('Start time'),
+        _label('Date and start time'),
         Card(
           child: Column(
             children: [
               SwitchListTile(
-                title: const Text('Choose a start time'),
+                title: const Text('Choose date and start time'),
                 subtitle: Text(_chooseStart
-                    ? 'Parking starts at the time you pick.'
-                    : 'Starts when parking opens (or right now, if it is already open).'),
+                    ? 'Parking starts at the date and time you pick.'
+                    : freeNow
+                        ? 'Turn this on to pay for a later session.'
+                        : 'Parking starts right now.'),
                 value: _chooseStart,
                 onChanged: _toggleStart,
               ),
-              if (_chooseStart && _startTime != null)
+              if (_chooseStart && _startTime != null) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.calendar_today),
+                  title: Text(fmtDate(_date)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _pickDate,
+                ),
                 ListTile(
                   leading: const Icon(Icons.access_time),
                   title: Text(_startTime!.format(context)),
-                  trailing: const Icon(Icons.edit),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: _editStart,
                 ),
+              ],
             ],
           ),
         ),
+        if (freeNow) ...[
+          const SizedBox(height: 12),
+          Card(
+            color: theme.colorScheme.tertiaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.info_outline, color: theme.colorScheme.onTertiaryContainer),
+                      const SizedBox(width: 8),
+                      Text('Parking is free right now',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: theme.colorScheme.onTertiaryContainer)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'You do not have to pay for parking at ${zone.name} outside operating hours '
+                    '(${zone.startTime}–${zone.endTime}, Monday to Saturday). '
+                    'To pay for a later session, choose a start time.',
+                    style: TextStyle(color: theme.colorScheme.onTertiaryContainer),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.tonal(
+                      onPressed: () => _toggleStart(true),
+                      child: const Text('Choose a start time'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         _label('Duration'),
         Row(
           children: [
@@ -327,7 +421,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           icon: _submitting
               ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.payment),
-          label: Text('Pay ${fmtMoney(_cost)}'),
+          label: Text(freeNow ? 'No payment needed right now' : 'Pay ${fmtMoney(_cost)}'),
         ),
         const SizedBox(height: 24),
       ],

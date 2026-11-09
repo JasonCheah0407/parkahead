@@ -6,6 +6,7 @@ const requireRole = require('../middleware/role');
 const validate = require('../middleware/validate');
 const HttpError = require('../utils/httpError');
 const { parseId } = require('../utils/params');
+const COLORS = require('../config/vehicleColors');
 
 const router = express.Router();
 router.use(auth, requireRole('driver'));
@@ -17,7 +18,8 @@ const vehicleSchema = z.object({
     .trim()
     .transform((s) => s.toUpperCase().replace(/[\s-]+/g, ''))
     .refine((s) => /^[A-Z0-9]{2,10}$/.test(s), 'Enter a valid plate number'),
-  vehicle_type: z.string().trim().max(30).optional()
+  vehicle_type: z.string().trim().max(30).optional(),
+  color: z.enum(COLORS).optional() // label colour shown on the plate in the app
 });
 
 async function findOwnVehicle(id, userId) {
@@ -31,7 +33,7 @@ async function findOwnVehicle(id, userId) {
 router.get('/', async (req, res, next) => {
   try {
     const [rows] = await pool.execute(
-      'SELECT id, plate_number, vehicle_type, created_at FROM vehicles WHERE user_id = ? ORDER BY created_at DESC',
+      'SELECT id, plate_number, vehicle_type, color, created_at FROM vehicles WHERE user_id = ? ORDER BY created_at DESC',
       [req.user.id]
     );
     res.json({ vehicles: rows });
@@ -42,13 +44,13 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', validate(vehicleSchema), async (req, res, next) => {
   try {
-    const { plate_number, vehicle_type } = req.body;
+    const { plate_number, vehicle_type, color } = req.body;
     const [result] = await pool.execute(
-      'INSERT INTO vehicles (user_id, plate_number, vehicle_type) VALUES (?, ?, ?)',
-      [req.user.id, plate_number, vehicle_type || null]
+      'INSERT INTO vehicles (user_id, plate_number, vehicle_type, color) VALUES (?, ?, ?, ?)',
+      [req.user.id, plate_number, vehicle_type || null, color || null]
     );
     res.status(201).json({
-      vehicle: { id: result.insertId, plate_number, vehicle_type: vehicle_type || null }
+      vehicle: { id: result.insertId, plate_number, vehicle_type: vehicle_type || null, color: color || null }
     });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
@@ -62,12 +64,12 @@ router.put('/:id', validate(vehicleSchema), async (req, res, next) => {
   try {
     const id = parseId(req.params.id);
     await findOwnVehicle(id, req.user.id);
-    const { plate_number, vehicle_type } = req.body;
+    const { plate_number, vehicle_type, color } = req.body;
     await pool.execute(
-      'UPDATE vehicles SET plate_number = ?, vehicle_type = ? WHERE id = ? AND user_id = ?',
-      [plate_number, vehicle_type || null, id, req.user.id]
+      'UPDATE vehicles SET plate_number = ?, vehicle_type = ?, color = ? WHERE id = ? AND user_id = ?',
+      [plate_number, vehicle_type || null, color || null, id, req.user.id]
     );
-    res.json({ vehicle: { id, plate_number, vehicle_type: vehicle_type || null } });
+    res.json({ vehicle: { id, plate_number, vehicle_type: vehicle_type || null, color: color || null } });
   } catch (err) {
     if (err.code === 'ER_DUP_ENTRY') {
       return next(new HttpError(409, 'That plate number is already registered'));

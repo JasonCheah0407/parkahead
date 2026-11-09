@@ -86,10 +86,16 @@ router.post('/', validate(createSchema), async (req, res, next) => {
         throw new HttpError(400, 'That start time has already passed');
       }
     } else if (dateStr === today) {
-      if (!nowMY.isBefore(close)) {
-        throw new HttpError(400, 'Operating hours have ended for today');
+      // "Park now" only makes sense while parking is chargeable. Outside operating hours it is
+      // free, so we do not quietly charge for the next opening: the driver must choose a start time.
+      if (nowMY.isBefore(open) || !nowMY.isBefore(close)) {
+        throw new HttpError(
+          400,
+          `Parking is free right now (operating hours are ${zone.start_time.slice(0, 5)} to ${zone.end_time.slice(0, 5)}), ` +
+            'so no payment is needed. Choose a start time if you want to pay for a later session.'
+        );
       }
-      start = nowMY.isBefore(open) ? open : nowMY; // before opening: wait for opening; otherwise start now
+      start = nowMY;
     } else {
       start = open;
     }
@@ -182,7 +188,7 @@ router.post('/', validate(createSchema), async (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT s.id, s.vehicle_id, v.plate_number, s.zone_id, z.name AS zone_name,
+      `SELECT s.id, s.vehicle_id, v.plate_number, v.color AS vehicle_color, s.zone_id, z.name AS zone_name,
               s.activation_at, s.start_time, s.end_time, s.duration_minutes,
               s.status, s.amount, s.created_at
        FROM parking_sessions s

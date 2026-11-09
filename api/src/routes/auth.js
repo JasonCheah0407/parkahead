@@ -6,6 +6,7 @@ const { z } = require('zod');
 const pool = require('../config/db');
 const auth = require('../middleware/auth');
 const validate = require('../middleware/validate');
+const { loginLimiter, registerLimiter } = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -28,12 +29,17 @@ const loginSchema = z.object({
 
 function signToken(user) {
   return jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, {
+    algorithm: 'HS256',
     expiresIn: '7d'
   });
 }
 
+// Compared against when the email is unknown, so "no such user" takes as long as
+// "wrong password" and response time does not reveal which emails are registered
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
+
 // POST /auth/register  (drivers only; officers are created by seed script)
-router.post('/register', validate(registerSchema), async (req, res, next) => {
+router.post('/register', registerLimiter, validate(registerSchema), async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
 
@@ -59,7 +65,7 @@ router.post('/register', validate(registerSchema), async (req, res, next) => {
 });
 
 // POST /auth/login
-router.post('/login', validate(loginSchema), async (req, res, next) => {
+router.post('/login', loginLimiter, validate(loginSchema), async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -70,7 +76,7 @@ router.post('/login', validate(loginSchema), async (req, res, next) => {
     const row = rows[0];
 
     // Same message for "no such user" and "wrong password" so attackers can't tell which
-    const ok = row && (await bcrypt.compare(password, row.password_hash));
+    const ok = await bcrypt.compare(password, row ? row.password_hash : DUMMY_HASH) && Boolean(row);
     if (!ok) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }

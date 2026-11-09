@@ -43,12 +43,17 @@ const activateDueSessions = (nowSql) =>
      WHERE id IN (?)`
   );
 
-// ACTIVE sessions ending soon: flag them so the warning is only sent once
-const warnExpiringSessions = (nowSql, soonSql) =>
+// ACTIVE sessions ending soon: flag them so the warning is only sent once.
+// "Soon" is each driver's own choice (5, 10 or 15 minutes before the end).
+const warnExpiringSessions = (nowSql) =>
   transition(
-    `SELECT id FROM parking_sessions
-     WHERE status = 'ACTIVE' AND expiry_warned = 0 AND end_time > ? AND end_time <= ? FOR UPDATE`,
-    [nowSql, soonSql],
+    `SELECT s.id FROM parking_sessions s
+     JOIN vehicles v ON v.id = s.vehicle_id
+     JOIN users u ON u.id = v.user_id
+     WHERE s.status = 'ACTIVE' AND s.expiry_warned = 0 AND s.end_time > ?
+       AND s.end_time <= DATE_ADD(?, INTERVAL u.expiry_warn_minutes MINUTE)
+     FOR UPDATE OF s`,
+    [nowSql, nowSql],
     'UPDATE parking_sessions SET expiry_warned = 1 WHERE id IN (?)'
   );
 

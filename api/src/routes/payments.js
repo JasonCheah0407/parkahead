@@ -13,12 +13,17 @@ router.get('/', async (req, res, next) => {
       `SELECT p.id, p.type, p.amount, p.status, p.paid_at,
               COALESCE(vs.plate_number, sm.plate_number) AS plate_number,
               COALESCE(zs.name, zm.name) AS zone_name,
-              sm.offence, s.duration_minutes
+              sm.offence, s.duration_minutes,
+              s.status AS session_status,
+              COALESCE(vs.color, vm.color) AS vehicle_color,
+              COALESCE(s.start_time, s.activation_at) AS session_start,
+              COALESCE(s.end_time, DATE_ADD(s.activation_at, INTERVAL s.duration_minutes MINUTE)) AS session_end
        FROM payments p
        LEFT JOIN parking_sessions s ON p.type = 'SESSION' AND s.id = p.reference_id
        LEFT JOIN vehicles vs ON vs.id = s.vehicle_id
        LEFT JOIN parking_zones zs ON zs.id = s.zone_id
        LEFT JOIN summons sm ON p.type = 'SUMMONS' AND sm.id = p.reference_id
+       LEFT JOIN vehicles vm ON vm.plate_number = sm.plate_number
        LEFT JOIN parking_zones zm ON zm.id = sm.zone_id
        WHERE p.user_id = ?
        ORDER BY p.paid_at DESC, p.id DESC

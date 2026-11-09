@@ -6,6 +6,7 @@ import '../../models/lookup_result.dart';
 import '../../providers/officer_provider.dart';
 import '../../widgets/error_view.dart';
 import 'issue_summons_sheet.dart';
+import 'patrol_zone_screen.dart';
 
 class CheckScreen extends StatefulWidget {
   const CheckScreen({super.key});
@@ -18,11 +19,28 @@ class _CheckScreenState extends State<CheckScreen> {
   final _plate = TextEditingController();
   String? _plateError;
   bool _issuing = false;
+  String _syncedQuery = '';
 
   @override
   void dispose() {
     _plate.dispose();
     super.dispose();
+  }
+
+  String? _zoneName(OfficerProvider p) {
+    for (final z in p.zones) {
+      if (z.id == p.selectedZoneId) return z.name;
+    }
+    return null;
+  }
+
+  Future<void> _pickZone(OfficerProvider p) async {
+    final id = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (_) => PatrolZoneScreen(zones: p.zones, selectedId: p.selectedZoneId),
+      ),
+    );
+    if (id != null) p.selectZone(id);
   }
 
   Future<void> _search() async {
@@ -72,7 +90,7 @@ class _CheckScreenState extends State<CheckScreen> {
     final message = res.error ??
         (res.driverNotified
             ? 'Summons issued. The driver has been notified.'
-            : 'Summons issued. This plate is not registered in ParkAhead, so no notification was sent.');
+            : 'Summons issued. No notification was sent: the plate is not registered in ParkAhead, or the driver has turned summons alerts off.');
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -80,6 +98,13 @@ class _CheckScreenState extends State<CheckScreen> {
   Widget build(BuildContext context) {
     return Consumer<OfficerProvider>(
       builder: (context, p, _) {
+        // A plate checked from the Home page: show it in the box too
+        if (p.plateQuery != _syncedQuery) {
+          _syncedQuery = p.plateQuery;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _plate.text = p.plateQuery;
+          });
+        }
         if (p.setupLoading && p.zones.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
@@ -90,18 +115,16 @@ class _CheckScreenState extends State<CheckScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            DropdownButtonFormField<int>(
-              value: p.selectedZoneId,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'Zone you are patrolling', border: OutlineInputBorder()),
-              items: p.zones
-                  .map((z) => DropdownMenuItem(
-                      value: z.id, child: Text(z.name, overflow: TextOverflow.ellipsis)))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) p.selectZone(v);
-              },
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.location_on),
+                title: Text(_zoneName(p) ?? 'Select a zone',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: const Text('Zone you are patrolling'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _pickZone(p),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(

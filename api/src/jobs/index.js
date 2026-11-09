@@ -5,7 +5,8 @@ const { toSql, inMY } = require('../utils/time');
 const notifications = require('../services/notificationService');
 const { activateDueSessions, warnExpiringSessions, expireDueSessions } = require('./sessionJobs');
 
-const WARN_MINUTES = 10;
+const weatherJob = require('./weatherJob');
+
 let running = false;
 
 const hm = (d) => inMY(d).format('h:mm A');
@@ -21,10 +22,9 @@ async function tick() {
   try {
     const now = clock.now();
     const nowSql = toSql(now);
-    const soonSql = toSql(now.add(WARN_MINUTES, 'minute'));
 
     const activated = await activateDueSessions(nowSql);
-    const warned = await warnExpiringSessions(nowSql, soonSql);
+    const warned = await warnExpiringSessions(nowSql);
     const expired = await expireDueSessions(nowSql);
 
     // If a session was already over when we got to it (server was down), skip
@@ -69,6 +69,14 @@ function start() {
   tick(); // catch up straight away on startup (also handy for testing)
   cron.schedule('* * * * *', tick, { timezone: 'Asia/Kuala_Lumpur' });
   console.log('Session jobs scheduled (every minute)');
+
+  if (weatherJob.isConfigured()) {
+    weatherJob.tick();
+    cron.schedule('*/10 * * * *', weatherJob.tick, { timezone: 'Asia/Kuala_Lumpur' });
+    console.log('Weather alert job scheduled (every 10 minutes)');
+  } else {
+    console.log('Weather alerts disabled: set OPENWEATHER_API_KEY to enable');
+  }
 }
 
 module.exports = { start, tick };

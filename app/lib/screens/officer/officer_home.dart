@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/location_provider.dart';
 import '../../providers/officer_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../widgets/account_menu.dart';
+import '../../widgets/keep_alive.dart';
 import 'check_screen.dart';
+import 'officer_dashboard_screen.dart';
 import 'payments_screen.dart';
 import 'summons_list_screen.dart';
 
@@ -14,8 +19,9 @@ class OfficerHome extends StatefulWidget {
 }
 
 class _OfficerHomeState extends State<OfficerHome> {
-  static const _titles = ['Check vehicle', 'Summons', 'Payments'];
-  int _tab = 0;
+  static const _titles = ['Home', 'Check vehicle', 'Summons', 'Payments'];
+  int _tab = OfficerTab.home;
+  final _pages = PageController();
 
   @override
   void initState() {
@@ -23,38 +29,70 @@ class _OfficerHomeState extends State<OfficerHome> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final p = context.read<OfficerProvider>();
       p.loadSetup();
+      p.loadMine();
       p.loadSummons();
       p.loadPayments();
+      context.read<LocationProvider>().start(); // ready before the patrol zone page opens
     });
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int i) {
+    // Slide to a neighbouring page, jump to a distant one (no flicker through the pages in between)
+    if ((i - _tab).abs() == 1) {
+      _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    } else {
+      _pages.jumpToPage(i);
+    }
+  }
+
+  // Runs for taps on the bottom bar and for swipes alike
+  void _onPageShown(int i) {
+    setState(() => _tab = i);
+    final p = context.read<OfficerProvider>();
+    if (i == OfficerTab.home) p.loadMine(silent: true);
+    if (i == OfficerTab.summons) p.loadSummons(silent: true);
+    if (i == OfficerTab.payments) p.loadPayments(silent: true);
   }
 
   Future<void> _logout() async {
     context.read<OfficerProvider>().clear();
+    context.read<LocationProvider>().stop();
     await context.read<AuthProvider>().logout();
   }
 
   @override
   Widget build(BuildContext context) {
+    final swipe = context.watch<SettingsProvider>().swipeBetweenPages;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_tab]),
-        actions: [
-          IconButton(icon: const Icon(Icons.logout), tooltip: 'Log out', onPressed: _logout),
-        ],
+        actions: [AccountMenu(onLogout: _logout)],
       ),
-      body: IndexedStack(
-        index: _tab,
-        children: const [CheckScreen(), SummonsListScreen(), PaymentsScreen()],
+      body: PageView(
+        controller: _pages,
+        onPageChanged: _onPageShown,
+        // Swiping can be turned off in Settings; the bottom bar always works
+        physics: swipe ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(),
+        children: [
+          KeepAlivePage(child: OfficerDashboardScreen(onNavigate: _goTo)),
+          const KeepAlivePage(child: CheckScreen()),
+          const KeepAlivePage(child: SummonsListScreen()),
+          const KeepAlivePage(child: PaymentsScreen()),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          setState(() => _tab = i);
-          final p = context.read<OfficerProvider>();
-          if (i == 1) p.loadSummons(silent: true);
-          if (i == 2) p.loadPayments(silent: true);
-        },
+        onDestinationSelected: _goTo,
         destinations: const [
+          NavigationDestination(
+              icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(
               icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'Check'),
           NavigationDestination(

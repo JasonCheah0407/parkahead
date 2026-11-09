@@ -4,17 +4,21 @@ import 'package:provider/provider.dart';
 import '../../core/push_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/my_payments_provider.dart';
+import '../../providers/location_provider.dart';
 import '../../providers/my_summons_provider.dart';
+import '../../providers/notification_prefs_provider.dart';
 import '../../providers/notifications_provider.dart';
 import '../../providers/sessions_provider.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/vehicles_provider.dart';
+import '../../widgets/account_menu.dart';
+import '../../widgets/keep_alive.dart';
+import 'home_screen.dart';
 import 'my_summons_screen.dart';
 import 'notifications_screen.dart';
 import 'payments_history_screen.dart';
 import 'schedule_screen.dart';
-import 'sessions_screen.dart';
-import 'vehicle_dialog.dart';
-import 'vehicles_screen.dart';
+import 'parking_screen.dart';
 
 class DriverHome extends StatefulWidget {
   const DriverHome({super.key});
@@ -24,15 +28,58 @@ class DriverHome extends StatefulWidget {
 }
 
 class _DriverHomeState extends State<DriverHome> {
-  static const _titles = ['My parking', 'My vehicles', 'Summonses', 'Payment history', 'Notifications'];
-  static const _alertsTab = 4;
+  static const _titles = [
+    'Home',
+    'Parking',
+    'Summonses',
+    'Payment history'
+  ];
 
   int _tab = 0;
+  final _pages = PageController();
+  final _historyKey = GlobalKey<PaymentsHistoryScreenState>();
   Timer? _poll;
   StreamSubscription<void>? _pushSub;
 
+  void _goTo(int i) {
+    // Alerts is a page opened from the top-right bell, not a bottom-bar tab
+    if (i == DriverTab.alerts) {
+      _openAlerts();
+      return;
+    }
+    // Slide to a neighbouring page, jump to a distant one (no flicker through the pages in between)
+    if ((i - _tab).abs() == 1) {
+      _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    } else {
+      _pages.jumpToPage(i);
+    }
+  }
+
+  // Runs for taps on the bottom bar and for swipes alike
+  void _onPageShown(int i) {
+    setState(() => _tab = i);
+    if (i == DriverTab.summons) context.read<MySummonsProvider>().load(silent: true);
+    if (i == DriverTab.history) {
+      _historyKey.currentState?.reset(); // always open on "All"
+      context.read<MyPaymentsProvider>().load(silent: true);
+      context.read<MySummonsProvider>().load(silent: true); // for the Unpaid summonses filter
+    }
+  }
+
+  void _openAlerts() {
+    context.read<NotificationsProvider>().load(silent: true);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Notifications')),
+          body: const NotificationsScreen(),
+        ),
+      ),
+    );
+  }
+
   void _openInbox() {
-    if (mounted) setState(() => _tab = _alertsTab);
+    if (mounted) _openAlerts();
   }
 
   void _refreshLive() {
@@ -60,6 +107,7 @@ class _DriverHomeState extends State<DriverHome> {
       context.read<NotificationsProvider>().load();
       context.read<MySummonsProvider>().load();
       context.read<MyPaymentsProvider>().load();
+      context.read<LocationProvider>().start(); // ready before any zone page opens
       PushService.instance.register();
     });
   }
@@ -69,6 +117,7 @@ class _DriverHomeState extends State<DriverHome> {
     PushService.instance.openInboxRequests.removeListener(_openInbox);
     _pushSub?.cancel();
     _poll?.cancel();
+    _pages.dispose();
     super.dispose();
   }
 
@@ -79,6 +128,8 @@ class _DriverHomeState extends State<DriverHome> {
     context.read<NotificationsProvider>().clear();
     context.read<MySummonsProvider>().clear();
     context.read<MyPaymentsProvider>().clear();
+    context.read<NotificationPrefsProvider>().clear();
+    context.read<LocationProvider>().stop();
     await context.read<AuthProvider>().logout();
   }
 
@@ -86,58 +137,55 @@ class _DriverHomeState extends State<DriverHome> {
   Widget build(BuildContext context) {
     final unread = context.watch<NotificationsProvider>().unreadCount;
     final unpaid = context.watch<MySummonsProvider>().unpaidCount;
+    final swipe = context.watch<SettingsProvider>().swipeBetweenPages;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(_titles[_tab]),
         actions: [
-          IconButton(icon: const Icon(Icons.logout), tooltip: 'Log out', onPressed: _logout),
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: _openAlerts,
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text('$unread'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
+          AccountMenu(onLogout: _logout),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
-        children: const [
-          SessionsScreen(),
-          VehiclesScreen(),
-          MySummonsScreen(),
-          PaymentsHistoryScreen(),
-          NotificationsScreen(),
+      body: PageView(
+        controller: _pages,
+        onPageChanged: _onPageShown,
+        // Swiping can be turned off in Settings; the bottom bar always works
+        physics: swipe ? const PageScrollPhysics() : const NeverScrollableScrollPhysics(),
+        children: [
+          KeepAlivePage(child: HomeScreen(onNavigate: _goTo)),
+          const KeepAlivePage(child: ParkingScreen()),
+          const KeepAlivePage(child: MySummonsScreen()),
+          KeepAlivePage(child: PaymentsHistoryScreen(key: _historyKey, onNavigate: _goTo)),
         ],
       ),
-      floatingActionButton: _tab == 0
+      floatingActionButton: _tab == DriverTab.parking
           ? FloatingActionButton.extended(
               icon: const Icon(Icons.add),
-              label: const Text('Schedule parking'),
+              label: const Text('Pay parking'),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const ScheduleScreen()),
               ),
             )
-          : _tab == 1
-              ? FloatingActionButton.extended(
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add vehicle'),
-                  onPressed: () => showDialog<bool>(
-                    context: context,
-                    builder: (_) => const VehicleDialog(),
-                  ),
-                )
-              : null,
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          setState(() => _tab = i);
-          if (i == 2) context.read<MySummonsProvider>().load(silent: true);
-          if (i == 3) context.read<MyPaymentsProvider>().load(silent: true);
-        },
+        onDestinationSelected: _goTo,
         destinations: [
+          const NavigationDestination(
+              icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           const NavigationDestination(
               icon: Icon(Icons.local_parking_outlined),
               selectedIcon: Icon(Icons.local_parking),
               label: 'Parking'),
-          const NavigationDestination(
-              icon: Icon(Icons.directions_car_outlined),
-              selectedIcon: Icon(Icons.directions_car),
-              label: 'Vehicles'),
           NavigationDestination(
               icon: Badge(
                 isLabelVisible: unpaid > 0,
@@ -154,18 +202,6 @@ class _DriverHomeState extends State<DriverHome> {
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long),
               label: 'History'),
-          NavigationDestination(
-              icon: Badge(
-                isLabelVisible: unread > 0,
-                label: Text('$unread'),
-                child: const Icon(Icons.notifications_outlined),
-              ),
-              selectedIcon: Badge(
-                isLabelVisible: unread > 0,
-                label: Text('$unread'),
-                child: const Icon(Icons.notifications),
-              ),
-              label: 'Alerts'),
         ],
       ),
     );

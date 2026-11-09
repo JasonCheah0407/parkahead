@@ -2,6 +2,7 @@ class ParkingSession {
   final int id;
   final int vehicleId;
   final String? plateNumber;
+  final String? vehicleColor; // palette name chosen by the driver
   final int zoneId;
   final String zoneName;
   final String status; // SCHEDULED, ACTIVE, EXPIRED, CANCELLED
@@ -15,6 +16,7 @@ class ParkingSession {
     required this.id,
     required this.vehicleId,
     required this.plateNumber,
+    this.vehicleColor,
     required this.zoneId,
     required this.zoneName,
     required this.status,
@@ -34,6 +36,7 @@ class ParkingSession {
         id: j['id'] as int,
         vehicleId: j['vehicle_id'] as int,
         plateNumber: j['plate_number'] as String?,
+        vehicleColor: j['vehicle_color'] as String?,
         zoneId: j['zone_id'] as int,
         zoneName: (j['zone_name'] ?? '') as String,
         status: j['status'] as String,

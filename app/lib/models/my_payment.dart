@@ -4,9 +4,13 @@ class MyPayment {
   final double amount;
   final DateTime paidAt;
   final String? plateNumber;
+  final String? vehicleColor; // palette name chosen by the driver
   final String? zoneName;
   final String? offence;
   final int? durationMinutes;
+  final String? sessionStatus; // SCHEDULED, ACTIVE, EXPIRED, CANCELLED (parking payments only)
+  final DateTime? sessionStart;
+  final DateTime? sessionEnd;
 
   const MyPayment({
     required this.id,
@@ -14,10 +18,16 @@ class MyPayment {
     required this.amount,
     required this.paidAt,
     required this.plateNumber,
+    this.vehicleColor,
     required this.zoneName,
     required this.offence,
     required this.durationMinutes,
+    this.sessionStatus,
+    this.sessionStart,
+    this.sessionEnd,
   });
+
+  static DateTime? _date(dynamic v) => v == null ? null : DateTime.parse(v as String);
 
   factory MyPayment.fromJson(Map<String, dynamic> j) => MyPayment(
         id: j['id'] as int,
@@ -25,8 +35,12 @@ class MyPayment {
         amount: (j['amount'] as num).toDouble(),
         paidAt: DateTime.parse(j['paid_at'] as String),
         plateNumber: j['plate_number'] as String?,
+        vehicleColor: j['vehicle_color'] as String?,
         zoneName: j['zone_name'] as String?,
         offence: j['offence'] as String?,
         durationMinutes: j['duration_minutes'] as int?,
+        sessionStatus: j['session_status'] as String?,
+        sessionStart: _date(j['session_start']),
+        sessionEnd: _date(j['session_end']),
       );
 }

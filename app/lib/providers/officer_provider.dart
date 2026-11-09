@@ -27,6 +27,13 @@ class OfficerProvider extends ChangeNotifier {
   bool searching = false;
   String? searchError;
 
+  // Plate typed on the Home page, handed over to the Check screen
+  String plateQuery = '';
+
+  // Summonses issued by this officer (Home page)
+  List<SummonsRecord> mySummons = [];
+  bool mineLoading = false;
+
   // Summons history
   List<SummonsRecord> summons = [];
   String summonsFilter = 'ALL'; // ALL, UNPAID, PAID
@@ -48,6 +55,9 @@ class OfficerProvider extends ChangeNotifier {
     result = null;
     searching = false;
     searchError = null;
+    plateQuery = '';
+    mySummons = [];
+    mineLoading = false;
     summons = [];
     summonsFilter = 'ALL';
     summonsLoading = false;
@@ -88,6 +98,7 @@ class OfficerProvider extends ChangeNotifier {
 
   Future<void> lookup(String plate) async {
     if (selectedZoneId == null) return;
+    plateQuery = plate;
     searching = true;
     searchError = null;
     notifyListeners();
@@ -112,10 +123,29 @@ class OfficerProvider extends ChangeNotifier {
       });
       await lookup(plate); // refresh the unpaid-summons count on screen
       loadSummons(silent: true);
+      loadMine(silent: true);
       return IssueResult(driverNotified: res.data['driver_notified'] == true);
     } catch (e) {
       return IssueResult(error: apiErrorMessage(e));
     }
+  }
+
+  /// The summonses this officer issued, newest first
+  Future<void> loadMine({bool silent = false}) async {
+    if (!silent) {
+      mineLoading = true;
+      notifyListeners();
+    }
+    try {
+      final res = await _dio.get('/summons', queryParameters: {'mine': 'true'});
+      mySummons = (res.data['summons'] as List)
+          .map((j) => SummonsRecord.fromJson(j as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      // Home still works without these numbers
+    }
+    mineLoading = false;
+    notifyListeners();
   }
 
   Future<void> loadSummons({String? status, bool silent = false}) async {

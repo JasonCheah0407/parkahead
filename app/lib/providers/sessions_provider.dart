@@ -27,6 +27,11 @@ class SessionsProvider extends ChangeNotifier {
     return list;
   }
 
+  /// What the Parking tab shows: running and upcoming sessions only.
+  /// Expired and cancelled ones live in the History tab.
+  List<ParkingSession> get current =>
+      sorted.where((s) => s.status == 'ACTIVE' || s.status == 'SCHEDULED').toList();
+
   void clear() {
     sessions = [];
     loading = false;
@@ -66,8 +71,8 @@ class SessionsProvider extends ChangeNotifier {
         'vehicle_id': vehicleId,
         'zone_id': zoneId,
         'duration_minutes': durationMinutes,
-        if (date != null) 'date': date,
-        if (startAt != null) 'start_at': startAt,
+        'date': ?date,
+        'start_at': ?startAt,
         if (simulateFailure) 'simulate_failure': true,
       });
       final session = ParkingSession.fromJson(res.data['session'] as Map<String, dynamic>);

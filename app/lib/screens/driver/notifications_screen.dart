@@ -18,6 +18,7 @@ class NotificationsScreen extends StatelessWidget {
       case 'summons':
         return Icons.gavel;
       case 'weather':
+      case 'weather_alert':
         return Icons.thunderstorm_outlined;
       default:
         return Icons.notifications_none;

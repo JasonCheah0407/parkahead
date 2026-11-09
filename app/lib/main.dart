@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/location_provider.dart';
+import 'providers/notification_prefs_provider.dart';
+import 'providers/settings_provider.dart';
 import 'providers/sessions_provider.dart';
 import 'providers/vehicles_provider.dart';
 import 'screens/auth/login_screen.dart';
@@ -15,9 +18,14 @@ import 'providers/my_summons_provider.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PushService.instance.init();
+  final settings = SettingsProvider();
+  await settings.load(); // ready before the first screen, so there is no flicker
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider(create: (_) => NotificationPrefsProvider()),
+        ChangeNotifierProvider(create: (_) => LocationProvider()),
         ChangeNotifierProvider(create: (_) => AuthProvider()..tryAutoLogin()),
         ChangeNotifierProvider(create: (_) => VehiclesProvider()),
         ChangeNotifierProvider(create: (_) => SessionsProvider()),

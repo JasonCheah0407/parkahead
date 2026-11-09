@@ -96,9 +96,11 @@ router.post('/', requireRole('officer'), validate(createSchema), async (req, res
       ]
     );
 
-    // Tell the owner if this plate belongs to a registered driver
+    // Tell the owner if this plate belongs to a registered driver (and they have not
+    // switched summons notifications off)
+    let notified = false;
     if (a.vehicle) {
-      await notifications.send(a.vehicle.user_id, {
+      notified = await notifications.send(a.vehicle.user_id, {
         type: 'summons',
         title: 'Summons issued',
         body: `A summons of RM ${offence.fine.toFixed(2)} was issued to ${plate_number} at ${zone.name}: ${offence.label}. Pay it in the app.`,
@@ -116,7 +118,7 @@ router.post('/', requireRole('officer'), validate(createSchema), async (req, res
         status: 'UNPAID',
         issued_at: issuedAt.toDate()
       },
-      driver_notified: Boolean(a.vehicle)
+      driver_notified: notified
     });
   } catch (err) {
     next(err);
@@ -129,6 +131,11 @@ router.get('/', requireRole('officer'), async (req, res, next) => {
     const conditions = [];
     const params = [];
 
+    // ?mine=true: only the summonses this officer issued (for the officer's home page)
+    if (req.query.mine === 'true') {
+      conditions.push('sm.officer_id = ?');
+      params.push(req.user.id);
+    }
     if (req.query.status) {
       if (!['UNPAID', 'PAID'].includes(req.query.status)) {
         throw new HttpError(400, 'Status must be UNPAID or PAID');
