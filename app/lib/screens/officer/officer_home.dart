@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/shortcut_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/officer_provider.dart';
@@ -26,6 +27,7 @@ class _OfficerHomeState extends State<OfficerHome> {
   @override
   void initState() {
     super.initState();
+    ShortcutService.instance.pending.addListener(_onShortcut); // shortcuts tapped while the app is open
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final p = context.read<OfficerProvider>();
       p.loadSetup();
@@ -33,13 +35,31 @@ class _OfficerHomeState extends State<OfficerHome> {
       p.loadSummons();
       p.loadPayments();
       context.read<LocationProvider>().start(); // ready before the patrol zone page opens
+      ShortcutService.instance.setForOfficer();
+      _onShortcut(); // the app may have been launched from a shortcut
     });
   }
 
   @override
   void dispose() {
+    ShortcutService.instance.pending.removeListener(_onShortcut);
     _pages.dispose();
     super.dispose();
+  }
+
+  // A home-screen shortcut was tapped (or launched the app)
+  void _onShortcut() {
+    if (!mounted) return;
+    switch (ShortcutService.instance.takePending()) {
+      case ShortcutService.check:
+        _goTo(OfficerTab.check);
+      case ShortcutService.summons:
+        _goTo(OfficerTab.summons);
+      case ShortcutService.payments:
+        _goTo(OfficerTab.payments);
+      default:
+        break;
+    }
   }
 
   void _goTo(int i) {
@@ -63,6 +83,7 @@ class _OfficerHomeState extends State<OfficerHome> {
   Future<void> _logout() async {
     context.read<OfficerProvider>().clear();
     context.read<LocationProvider>().stop();
+    ShortcutService.instance.clear();
     await context.read<AuthProvider>().logout();
   }
 

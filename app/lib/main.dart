@@ -10,6 +10,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/driver/driver_home.dart';
 import 'screens/officer/officer_home.dart';
 import 'core/push_service.dart';
+import 'core/shortcut_service.dart';
 import 'providers/notifications_provider.dart';
 import 'providers/officer_provider.dart';
 import 'providers/my_payments_provider.dart';
@@ -18,6 +19,7 @@ import 'providers/my_summons_provider.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PushService.instance.init();
+  await ShortcutService.instance.init(); // delivers the shortcut that launched the app, if any
   final settings = SettingsProvider();
   await settings.load(); // ready before the first screen, so there is no flicker
   runApp(

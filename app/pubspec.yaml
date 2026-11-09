@@ -45,6 +45,7 @@ dependencies:
   latlong2: ^0.10.1
   geolocator: ^14.0.1
   shared_preferences: ^2.5.6
+  quick_actions: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -56,6 +57,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -98,3 +100,15 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# App icon: run `dart run flutter_launcher_icons` after changing assets/icon/app_icon.png
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  remove_alpha_ios: true
+  # Android 8+ adaptive icon: the logo sits on the same beige as its own background
+  adaptive_icon_background: "#EAE0CF"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
+  adaptive_icon_foreground_inset: 8 # percent of the layer kept clear on each side
+  min_sdk_android: 21

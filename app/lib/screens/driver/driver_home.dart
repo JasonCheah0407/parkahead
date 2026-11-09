@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/push_service.dart';
+import '../../core/shortcut_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/my_payments_provider.dart';
 import '../../providers/location_provider.dart';
@@ -78,6 +79,24 @@ class _DriverHomeState extends State<DriverHome> {
     );
   }
 
+  // A home-screen shortcut was tapped (or launched the app)
+  void _onShortcut() {
+    if (!mounted) return;
+    final type = ShortcutService.instance.takePending();
+    switch (type) {
+      case ShortcutService.payParking:
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ScheduleScreen()));
+      case ShortcutService.parking:
+        _goTo(DriverTab.parking);
+      case ShortcutService.summons:
+        _goTo(DriverTab.summons);
+      case ShortcutService.notifications:
+        _openAlerts();
+      default:
+        break;
+    }
+  }
+
   void _openInbox() {
     if (mounted) _openAlerts();
   }
@@ -93,6 +112,7 @@ class _DriverHomeState extends State<DriverHome> {
   void initState() {
     super.initState();
     PushService.instance.openInboxRequests.addListener(_openInbox);
+    ShortcutService.instance.pending.addListener(_onShortcut);
     _pushSub = PushService.instance.incoming.listen((_) => _refreshLive());
     // Poll as a backup, so the badges stay current even if a push is delayed or push is off
     _poll = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -108,6 +128,8 @@ class _DriverHomeState extends State<DriverHome> {
       context.read<MySummonsProvider>().load();
       context.read<MyPaymentsProvider>().load();
       context.read<LocationProvider>().start(); // ready before any zone page opens
+      ShortcutService.instance.setForDriver();
+      _onShortcut(); // the app may have been launched from a shortcut
       PushService.instance.register();
     });
   }
@@ -115,6 +137,7 @@ class _DriverHomeState extends State<DriverHome> {
   @override
   void dispose() {
     PushService.instance.openInboxRequests.removeListener(_openInbox);
+    ShortcutService.instance.pending.removeListener(_onShortcut);
     _pushSub?.cancel();
     _poll?.cancel();
     _pages.dispose();
@@ -130,6 +153,7 @@ class _DriverHomeState extends State<DriverHome> {
     context.read<MyPaymentsProvider>().clear();
     context.read<NotificationPrefsProvider>().clear();
     context.read<LocationProvider>().stop();
+    ShortcutService.instance.clear();
     await context.read<AuthProvider>().logout();
   }
 
