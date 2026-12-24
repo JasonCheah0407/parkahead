@@ -6,9 +6,13 @@ import '../../models/parking_session.dart';
 import '../../models/vehicle.dart';
 import '../../providers/sessions_provider.dart';
 import '../../providers/vehicles_provider.dart';
+import '../../core/app_theme.dart';
 import '../../widgets/countdown.dart';
+import '../../widgets/hero_card.dart';
+import '../../widgets/motion.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/plate_badge.dart';
+import '../../widgets/skeleton.dart';
 import 'schedule_screen.dart';
 import 'vehicle_dialog.dart';
 
@@ -71,7 +75,10 @@ class _ParkingScreenState extends State<ParkingScreen> {
     final sessions = context.watch<SessionsProvider>();
 
     if (vehicles.loading && vehicles.vehicles.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(children: [SkeletonCard(height: 170), SkeletonCard(height: 120)]),
+      );
     }
     if (vehicles.error != null && vehicles.vehicles.isEmpty) {
       return ErrorView(message: vehicles.error!, onRetry: () => vehicles.load());
@@ -103,8 +110,10 @@ class _ParkingScreenState extends State<ParkingScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
               children: [
-                for (final v in vehicles.vehicles)
-                  _VehicleCard(
+                for (final (i, v) in vehicles.vehicles.indexed)
+                  RiseIn(
+                    index: i,
+                    child: _VehicleCard(
                     key: ValueKey(v.id),
                     vehicle: v,
                     sessions: sessions.sessions.where((s) => s.vehicleId == v.id).toList(),
@@ -119,7 +128,7 @@ class _ParkingScreenState extends State<ParkingScreen> {
                       builder: (_) => VehicleDialog(existing: v),
                     ),
                     onDelete: () => _delete(v),
-                  ),
+                  )),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: OutlinedButton.icon(
@@ -159,8 +168,13 @@ class _VehicleCard extends StatelessWidget {
     final scheduled = sessions.where((s) => s.status == 'SCHEDULED').toList()
       ..sort((a, b) => a.activationAt.compareTo(b.activationAt));
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
+      decoration: active != null
+          ? heroDecoration // the car you are parked in gets the big blue card
+          : BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(kCardRadius)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
         child: Column(
@@ -233,7 +247,7 @@ class _ActiveStatus extends StatelessWidget {
     final start = session.startTime ?? session.activationAt;
     final left = end.difference(appNow());
     final ending = left.inMinutes < 10;
-    final color = ending ? Colors.orange.shade800 : Colors.green.shade700;
+    final color = ending ? AppColors.warn : AppColors.ink;
     final total = end.difference(start).inSeconds;
     final progress = total <= 0 ? 1.0 : (1 - left.inSeconds / total).clamp(0.0, 1.0);
 
@@ -259,6 +273,7 @@ class _ActiveStatus extends StatelessWidget {
           children: [
             Countdown(
               end: end,
+              pulseBelow: const Duration(minutes: 10),
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: color,
@@ -272,7 +287,7 @@ class _ActiveStatus extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        LinearProgressIndicator(value: progress, color: color, minHeight: 5),
+        AnimatedProgressBar(value: progress, color: color, height: 6),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(

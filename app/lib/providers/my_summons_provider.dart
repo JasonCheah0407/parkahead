@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:dio/dio.dart';
 import '../core/api_client.dart';
+import '../models/payment_flow.dart';
 import '../models/summons_record.dart';
 
 class MySummonsProvider extends ChangeNotifier {
@@ -40,16 +42,20 @@ class MySummonsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Returns null on success, or an error message
-  Future<String?> pay(int id, {bool simulateFailure = false}) async {
+  /// Pays one summons with the chosen method (simulated). Returns the receipt, or the reason it failed.
+  Future<PaymentOutcome> pay(int id, {String? paymentMethod, bool simulateFailure = false}) async {
     try {
-      await _dio.post('/summons/$id/pay', data: {
+      final res = await _dio.post('/summons/$id/pay', data: {
+        'payment_method': ?paymentMethod,
         if (simulateFailure) 'simulate_failure': true,
       });
       await load(silent: true);
-      return null;
+      return PaymentOutcome.success(receipt: PaymentReceipt.fromJson(res.data['payment'] as Map<String, dynamic>));
     } catch (e) {
-      return apiErrorMessage(e);
+      return PaymentOutcome.failure(
+        apiErrorMessage(e),
+        paymentFailed: e is DioException && e.response?.statusCode == 402,
+      );
     }
   }
 }

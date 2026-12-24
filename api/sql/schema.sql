@@ -12,6 +12,7 @@ CREATE TABLE users (
   notify_summons TINYINT(1) NOT NULL DEFAULT 1,
   notify_weather TINYINT(1) NOT NULL DEFAULT 1,
   expiry_warn_minutes TINYINT UNSIGNED NOT NULL DEFAULT 10, -- 5, 10 or 15
+  token_version INT NOT NULL DEFAULT 0, -- bumped on password reset: logs the account out everywhere
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -60,7 +61,10 @@ CREATE TABLE payments (
   amount DECIMAL(8,2) NOT NULL,
   status ENUM('SUCCESS','FAILED') NOT NULL,
   paid_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id)
+  method VARCHAR(30) NULL, -- how the driver paid (simulated), e.g. 'tng'
+  reference VARCHAR(30) NULL, -- e.g. PA-20261118-000123
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  UNIQUE INDEX uq_payment_reference (reference)
 ) ENGINE=InnoDB;
 
 CREATE TABLE notifications (
@@ -100,4 +104,16 @@ CREATE TABLE summons (
   FOREIGN KEY (officer_id) REFERENCES users(id),
   FOREIGN KEY (zone_id) REFERENCES parking_zones(id),
   INDEX idx_summons_plate (plate_number)
+) ENGINE=InnoDB;
+-- Codes for "forgot password". Only a hash of the code is stored.
+CREATE TABLE password_resets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  code_hash VARCHAR(100) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  used_at DATETIME NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_reset_user (user_id, used_at)
 ) ENGINE=InnoDB;

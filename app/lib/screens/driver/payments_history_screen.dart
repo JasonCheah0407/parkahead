@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/format.dart';
 import '../../models/my_payment.dart';
+import '../../models/payment_method.dart';
 import '../../models/summons_record.dart';
 import '../../providers/my_payments_provider.dart';
 import '../../providers/my_summons_provider.dart';
 import '../../providers/vehicles_provider.dart';
 import '../../widgets/error_view.dart';
 import '../../widgets/plate_badge.dart';
+import '../../widgets/skeleton.dart';
 import 'home_screen.dart' show DriverTab;
 
 /// One line in the list: either a payment, or (Summons > Unpaid) a summons not yet paid
@@ -166,7 +168,7 @@ class PaymentsHistoryScreenState extends State<PaymentsHistoryScreen> {
         Expanded(
           child: Builder(builder: (context) {
             if (pay.loading && pay.payments.isEmpty) {
-              return const Center(child: CircularProgressIndicator());
+              return const SingleChildScrollView(child: SkeletonRows(count: 6));
             }
             if (pay.error != null && pay.payments.isEmpty) {
               return ErrorView(message: pay.error!, onRetry: () => pay.load());
@@ -211,6 +213,8 @@ class PaymentsHistoryScreenState extends State<PaymentsHistoryScreen> {
     final when = isSession && x.sessionStart != null && x.sessionEnd != null
         ? '${_statusLabel(x.sessionStatus)} · ${fmtDateTime(x.sessionStart!)} – ${fmtTime(x.sessionEnd!)}'
         : 'Paid ${fmtDateTime(x.paidAt)}';
+    final via = paymentMethodLabel(x.method);
+    final line2 = via == null ? when : '$when · via $via';
     return ListTile(
       leading: CircleAvatar(child: Icon(isSession ? Icons.local_parking : Icons.gavel)),
       title: x.plateNumber == null
@@ -219,7 +223,7 @@ class PaymentsHistoryScreenState extends State<PaymentsHistoryScreen> {
               alignment: Alignment.centerLeft,
               child: PlateBadge(plate: x.plateNumber!, color: x.vehicleColor),
             ),
-      subtitle: Text('$detail\n$when'),
+      subtitle: Text('$detail\n$line2'),
       isThreeLine: true,
       trailing: Text(fmtMoney(x.amount), style: const TextStyle(fontWeight: FontWeight.bold)),
     );

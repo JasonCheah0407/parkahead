@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/format.dart';
 import '../../core/plate.dart';
+import '../../models/payment_method.dart';
 import '../../providers/officer_provider.dart';
 import '../../widgets/error_view.dart';
 
@@ -103,7 +104,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                               ),
                               title: Text(pay.plateNumber ?? 'Unknown plate'),
                               subtitle: Text(
-                                  '${isSession ? 'Parking' : 'Summons'} · ${pay.payerName}\n${fmtDateTime(pay.paidAt)}'),
+                                  '${isSession ? 'Parking' : 'Summons'} · ${pay.payerName}\n${fmtDateTime(pay.paidAt)}${paymentMethodLabel(pay.method) == null ? '' : ' · via ${paymentMethodLabel(pay.method)}'}'),
                               isThreeLine: true,
                               trailing: Text(fmtMoney(pay.amount),
                                   style: const TextStyle(fontWeight: FontWeight.bold)),

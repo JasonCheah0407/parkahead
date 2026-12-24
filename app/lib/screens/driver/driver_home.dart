@@ -14,6 +14,7 @@ import '../../providers/sessions_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../providers/vehicles_provider.dart';
 import '../../widgets/account_menu.dart';
+import '../../widgets/floating_nav_bar.dart';
 import '../../widgets/keep_alive.dart';
 import 'home_screen.dart';
 import 'my_summons_screen.dart';
@@ -40,6 +41,7 @@ class _DriverHomeState extends State<DriverHome> {
   int _tab = 0;
   final _pages = PageController();
   final _historyKey = GlobalKey<PaymentsHistoryScreenState>();
+  int? _animatingTo; // the page a tap on the bar is gliding to
   Timer? _poll;
   StreamSubscription<void>? _pushSub;
 
@@ -49,16 +51,22 @@ class _DriverHomeState extends State<DriverHome> {
       _openAlerts();
       return;
     }
-    // Slide to a neighbouring page, jump to a distant one (no flicker through the pages in between)
-    if ((i - _tab).abs() == 1) {
-      _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-    } else {
-      _pages.jumpToPage(i);
-    }
+    if (i == _tab) return;
+    // Always glide, so the bottom bar's chip glides with it. The pages in between pass by
+    // without triggering their own reloads (see _onPageShown).
+    _animatingTo = i;
+    _pages
+        .animateToPage(i,
+            duration: Duration(milliseconds: 280 + 50 * ((i - _tab).abs() - 1)),
+            curve: Curves.easeOutCubic)
+        .whenComplete(() {
+      if (_animatingTo == i) _animatingTo = null;
+    });
   }
 
   // Runs for taps on the bottom bar and for swipes alike
   void _onPageShown(int i) {
+    if (_animatingTo != null && i != _animatingTo) return; // just passing through on the way
     setState(() => _tab = i);
     if (i == DriverTab.summons) context.read<MySummonsProvider>().load(silent: true);
     if (i == DriverTab.history) {
@@ -204,32 +212,15 @@ class _DriverHomeState extends State<DriverHome> {
               ),
             )
           : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _goTo,
-        destinations: [
-          const NavigationDestination(
-              icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          const NavigationDestination(
-              icon: Icon(Icons.local_parking_outlined),
-              selectedIcon: Icon(Icons.local_parking),
-              label: 'Parking'),
-          NavigationDestination(
-              icon: Badge(
-                isLabelVisible: unpaid > 0,
-                label: Text('$unpaid'),
-                child: const Icon(Icons.gavel_outlined),
-              ),
-              selectedIcon: Badge(
-                isLabelVisible: unpaid > 0,
-                label: Text('$unpaid'),
-                child: const Icon(Icons.gavel),
-              ),
-              label: 'Summons'),
-          const NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'History'),
+      bottomNavigationBar: FloatingNavBar(
+        controller: _pages,
+        currentIndex: _tab,
+        onTap: _goTo,
+        items: [
+          const NavItem(icon: Icons.home_rounded, label: 'Home'),
+          const NavItem(icon: Icons.local_parking_rounded, label: 'Parking'),
+          NavItem(icon: Icons.gavel_rounded, label: 'Summons', badge: unpaid),
+          const NavItem(icon: Icons.receipt_long_rounded, label: 'History'),
         ],
       ),
     );

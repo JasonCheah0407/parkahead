@@ -8,6 +8,7 @@ import '../../providers/location_provider.dart';
 import '../../providers/officer_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../widgets/account_menu.dart';
+import '../../widgets/floating_nav_bar.dart';
 import '../../widgets/keep_alive.dart';
 import 'check_screen.dart';
 import 'officer_dashboard_screen.dart';
@@ -26,6 +27,7 @@ class _OfficerHomeState extends State<OfficerHome> {
   int _tab = OfficerTab.home;
   final _pages = PageController();
   Timer? _demoPoll;
+  int? _animatingTo; // the page a tap on the bar is gliding to
 
   @override
   void initState() {
@@ -72,16 +74,22 @@ class _OfficerHomeState extends State<OfficerHome> {
   }
 
   void _goTo(int i) {
-    // Slide to a neighbouring page, jump to a distant one (no flicker through the pages in between)
-    if ((i - _tab).abs() == 1) {
-      _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-    } else {
-      _pages.jumpToPage(i);
-    }
+    if (i == _tab) return;
+    // Always glide, so the bottom bar's chip glides with it. The pages in between pass by
+    // without triggering their own reloads (see _onPageShown).
+    _animatingTo = i;
+    _pages
+        .animateToPage(i,
+            duration: Duration(milliseconds: 280 + 50 * ((i - _tab).abs() - 1)),
+            curve: Curves.easeOutCubic)
+        .whenComplete(() {
+      if (_animatingTo == i) _animatingTo = null;
+    });
   }
 
   // Runs for taps on the bottom bar and for swipes alike
   void _onPageShown(int i) {
+    if (_animatingTo != null && i != _animatingTo) return; // just passing through on the way
     setState(() => _tab = i);
     final p = context.read<OfficerProvider>();
     if (i == OfficerTab.home) p.loadMine(silent: true);
@@ -118,20 +126,15 @@ class _OfficerHomeState extends State<OfficerHome> {
           const KeepAlivePage(child: PaymentsScreen()),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _goTo,
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(
-              icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'Check'),
-          NavigationDestination(
-              icon: Icon(Icons.gavel_outlined), selectedIcon: Icon(Icons.gavel), label: 'Summons'),
-          NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'Payments'),
+      bottomNavigationBar: FloatingNavBar(
+        controller: _pages,
+        currentIndex: _tab,
+        onTap: _goTo,
+        items: const [
+          NavItem(icon: Icons.home_rounded, label: 'Home'),
+          NavItem(icon: Icons.search_rounded, label: 'Check'),
+          NavItem(icon: Icons.gavel_rounded, label: 'Summons'),
+          NavItem(icon: Icons.receipt_long_rounded, label: 'Payments'),
         ],
       ),
     );

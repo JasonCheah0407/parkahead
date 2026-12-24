@@ -1,11 +1,12 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/format.dart';
+import '../../models/payment_flow.dart';
 import '../../models/summons_record.dart';
 import '../../providers/my_payments_provider.dart';
 import '../../providers/my_summons_provider.dart';
 import '../../widgets/error_view.dart';
+import 'payment_method_screen.dart';
 
 class MySummonsScreen extends StatefulWidget {
   const MySummonsScreen({super.key});
@@ -15,57 +16,38 @@ class MySummonsScreen extends StatefulWidget {
 }
 
 class _MySummonsScreenState extends State<MySummonsScreen> {
-  int? _payingId;
+  // Opens the payment pages: choose how to pay, then the summons is paid and confirmed
+  void _pay(SummonsRecord s) {
+    final summons = context.read<MySummonsProvider>();
+    final payments = context.read<MyPaymentsProvider>();
 
-  Future<void> _pay(SummonsRecord s) async {
-    var simulate = false;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Pay summons?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${s.plateNumber}\n${s.offence}\n${s.zoneName}'),
-              const SizedBox(height: 12),
-              Text('Total: ${fmtMoney(s.fineAmount)}',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              if (kDebugMode)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Simulate payment failure (debug only)'),
-                  value: simulate,
-                  onChanged: (v) => setDialogState(() => simulate = v ?? false),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Pay')),
-          ],
-        ),
-      ),
+    final request = PaymentRequest(
+      title: 'Summons payment',
+      amount: s.fineAmount,
+      summary: [
+        ('Plate', s.plateNumber),
+        ('Offence', s.offence),
+        ('Zone', s.zoneName),
+        ('Issued', fmtDateTime(s.issuedAt)),
+      ],
+      pay: (method, {required simulateFailure}) async {
+        final outcome = await summons.pay(s.id, paymentMethod: method.code, simulateFailure: simulateFailure);
+        if (!outcome.ok) return outcome;
+        payments.load(silent: true); // History now shows this payment
+        return PaymentOutcome.success(
+          receipt: outcome.receipt!,
+          message: 'This summons is now paid.',
+          details: [('Plate', s.plateNumber), ('Offence', s.offence), ('Zone', s.zoneName)],
+        );
+      },
     );
-    if (ok != true || !mounted) return;
-
-    final summonsProvider = context.read<MySummonsProvider>();
-    final paymentsProvider = context.read<MyPaymentsProvider>();
-    setState(() => _payingId = s.id);
-    final err = await summonsProvider.pay(s.id, simulateFailure: simulate);
-    if (!mounted) return;
-    setState(() => _payingId = null);
-    if (err == null) paymentsProvider.load(silent: true);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(err ?? 'Payment successful. Summons paid.')));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaymentMethodScreen(request: request)));
   }
 
   Widget _card(SummonsRecord s) {
     final theme = Theme.of(context);
     final paid = s.status == 'PAID';
     final color = paid ? Colors.green.shade700 : Colors.red.shade700;
-    final paying = _payingId == s.id;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -105,11 +87,8 @@ class _MySummonsScreenState extends State<MySummonsScreen> {
               )
             else
               FilledButton.icon(
-                onPressed: paying ? null : () => _pay(s),
-                icon: paying
-                    ? const SizedBox(
-                        height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.payment),
+                onPressed: () => _pay(s),
+                icon: const Icon(Icons.payment),
                 label: Text('Pay ${fmtMoney(s.fineAmount)}'),
               ),
           ],

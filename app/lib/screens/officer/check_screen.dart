@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/app_theme.dart';
 import '../../core/format.dart';
+import '../../core/haptics.dart';
 import '../../core/plate.dart';
 import '../../models/lookup_result.dart';
 import '../../providers/officer_provider.dart';
 import '../../widgets/error_view.dart';
+import '../../widgets/motion.dart';
+import '../../widgets/plate_badge.dart';
 import 'issue_summons_sheet.dart';
 import 'patrol_zone_screen.dart';
 
@@ -91,6 +95,7 @@ class _CheckScreenState extends State<CheckScreen> {
         (res.driverNotified
             ? 'Summons issued. The driver has been notified.'
             : 'Summons issued. No notification was sent: the plate is not registered in ParkAhead, or the driver has turned summons alerts off.');
+    res.error == null ? Haptics.success() : Haptics.error();
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
@@ -152,7 +157,8 @@ class _CheckScreenState extends State<CheckScreen> {
             if (p.searchError != null)
               Text(p.searchError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             if (p.result != null)
-              _ResultCard(
+              LookupResultCard(
+                key: ValueKey(p.result!),
                 result: p.result!,
                 issuing: _issuing,
                 onIssue: () => _issue(p.result!),
@@ -164,12 +170,32 @@ class _CheckScreenState extends State<CheckScreen> {
   }
 }
 
-class _ResultCard extends StatelessWidget {
+/// The verdict for a checked plate: a big coloured header, then the details
+class LookupResultCard extends StatefulWidget {
   final LookupResult result;
   final bool issuing;
   final VoidCallback onIssue;
 
-  const _ResultCard({required this.result, required this.issuing, required this.onIssue});
+  const LookupResultCard({super.key, required this.result, required this.issuing, required this.onIssue});
+
+  @override
+  State<LookupResultCard> createState() => _LookupResultCardState();
+}
+
+class _LookupResultCardState extends State<LookupResultCard> {
+  @override
+  void initState() {
+    super.initState();
+    // A buzz that matches the verdict: soft for fine, strong for no payment
+    switch (widget.result.status) {
+      case 'VALID':
+        Haptics.success();
+      case 'NOT_PAID':
+        Haptics.error();
+      default:
+        Haptics.tap();
+    }
+  }
 
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -184,7 +210,8 @@ class _ResultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = result;
+    final r = widget.result;
+    final theme = Theme.of(context);
     final Color color;
     final IconData icon;
     final String title;
@@ -192,84 +219,154 @@ class _ResultCard extends StatelessWidget {
 
     switch (r.status) {
       case 'VALID':
-        color = Colors.green.shade700;
-        icon = Icons.check_circle;
+        color = const Color(0xFF2E7D4F);
+        icon = Icons.check_rounded;
         title = 'Valid payment';
         subtitle = r.activeSession == null ? '' : 'Paid until ${fmtTime(r.activeSession!.endsAt)}';
-        break;
       case 'NOT_PAID':
-        color = Colors.red.shade700;
-        icon = Icons.cancel;
+        color = theme.colorScheme.error;
+        icon = Icons.close_rounded;
         title = 'No valid payment';
         subtitle = 'No active session for this plate in this zone.';
-        break;
       default:
-        color = Colors.orange.shade800;
-        icon = Icons.info;
+        color = AppColors.ink;
+        icon = Icons.schedule_rounded;
         title = 'Not chargeable right now';
         subtitle =
             'Charged ${r.zoneStart}–${r.zoneEnd}, except on no-charge days. Payment is not required at this time.';
     }
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: color,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Icon(icon, color: Colors.white, size: 36),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-                      if (subtitle.isNotEmpty)
-                        Text(subtitle, style: const TextStyle(color: Colors.white)),
-                    ],
+    return RiseIn(
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [color, Color.lerp(color, Colors.black, 0.22)!],
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+              child: Row(
+                children: [
+                  _StatusBadge(icon: icon, color: color),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+                        if (subtitle.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(subtitle, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _row('Plate', r.plateNumber),
-                _row('Zone', r.zoneName),
-                _row(
-                  'In ParkAhead',
-                  r.registered
-                      ? 'Yes${r.vehicleType == null ? '' : ' (${r.vehicleType})'}'
-                      : 'No, not registered',
-                ),
-                if (r.status != 'VALID' && r.upcomingSession != null)
-                  _row('Paid session', 'Starts ${fmtDateTime(r.upcomingSession!.startsAt)}'),
-                if (r.status != 'VALID' && r.lastExpiredSession != null)
-                  _row('Last session', 'Ended ${fmtDateTime(r.lastExpiredSession!.endsAt)}'),
-                _row('Unpaid summonses', '${r.unpaidSummonsCount}'),
-                const SizedBox(height: 12),
-                FilledButton.tonalIcon(
-                  onPressed: issuing ? null : onIssue,
-                  icon: issuing
-                      ? const SizedBox(
-                          height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.gavel),
-                  label: const Text('Issue summons'),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 130, child: Text('Plate')),
+                        PlateBadge(plate: r.plateNumber),
+                      ],
+                    ),
+                  ),
+                  _row('Zone', r.zoneName),
+                  _row(
+                    'In ParkAhead',
+                    r.registered
+                        ? 'Yes${r.vehicleType == null ? '' : ' (${r.vehicleType})'}'
+                        : 'No, not registered',
+                  ),
+                  if (r.status != 'VALID' && r.upcomingSession != null)
+                    _row('Paid session', 'Starts ${fmtDateTime(r.upcomingSession!.startsAt)}'),
+                  if (r.status != 'VALID' && r.lastExpiredSession != null)
+                    _row('Last session', 'Ended ${fmtDateTime(r.lastExpiredSession!.endsAt)}'),
+                  _row('Unpaid summonses', '${r.unpaidSummonsCount}'),
+                  const SizedBox(height: 14),
+                  if (r.status == 'NOT_PAID')
+                    FilledButton.icon(
+                      onPressed: widget.issuing ? null : widget.onIssue,
+                      icon: widget.issuing
+                          ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.gavel),
+                      label: const Text('Issue summons'),
+                    )
+                  else
+                    FilledButton.tonalIcon(
+                      onPressed: widget.issuing ? null : widget.onIssue,
+                      icon: widget.issuing
+                          ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.gavel),
+                      label: const Text('Issue summons'),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// A white disc with the verdict's icon that pops in, with a ring that spreads out behind it
+class _StatusBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  const _StatusBadge({required this.icon, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: reduce ? 1 : 0, end: 1),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 1000),
+      builder: (context, t, _) {
+        final pop = Curves.elasticOut.transform((t * 1.2).clamp(0.0, 1.0));
+        final ring = Curves.easeOut.transform(((t - 0.2) / 0.8).clamp(0.0, 1.0));
+        return SizedBox(
+          width: 76,
+          height: 76,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Opacity(
+                opacity: (1 - ring) * 0.6,
+                child: Container(
+                  width: 56 + 20 * ring,
+                  height: 56 + 20 * ring,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                ),
+              ),
+              Transform.scale(
+                scale: pop,
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+                  child: Icon(icon, size: 38, color: color),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -1,14 +1,14 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/api_client.dart';
 import '../../core/format.dart';
 import '../../models/parking_zone.dart';
+import '../../models/payment_flow.dart';
 import '../../providers/sessions_provider.dart';
 import '../../providers/vehicles_provider.dart';
 import '../../widgets/error_view.dart';
-import 'payment_result_screen.dart';
+import 'payment_method_screen.dart';
 import 'zone_picker_screen.dart';
 import 'vehicle_dialog.dart';
 
@@ -39,9 +39,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   bool _chooseStart = false;
   TimeOfDay? _startTime;
   int _minutes = 60;
-  bool _simulateFailure = false;
-  bool _submitting = false;
-  String? _error;
 
   DateTime get _today {
     final n = nowMy();
@@ -140,6 +137,49 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return cur < minutes(z.startTime) || cur >= minutes(z.endTime);
   }
 
+  static int _mins(String hhmm) {
+    final p = hhmm.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
+  }
+
+  /// Why the chosen time cannot be booked, or null when it is fine. These are the same rules the
+  /// server applies, so the driver hears about a problem here and not after picking a payment method.
+  String? get _timeError {
+    final z = _zone;
+    if (z == null) return null;
+    final open = _mins(z.startTime), close = _mins(z.endTime);
+    final now = nowMy();
+    final nowMin = now.hour * 60 + now.minute;
+    final ymd = DateFormat('yyyy-MM-dd');
+    final isToday = ymd.format(_date) == ymd.format(_today);
+
+    int start;
+    if (_chooseStart && _startTime != null) {
+      start = _startTime!.hour * 60 + _startTime!.minute;
+      if (start < open) {
+        return 'Parking at ${z.name} starts at ${z.startTime}. Choose a start time from ${z.startTime}.';
+      }
+      if (start >= close) {
+        return 'That is after closing time (${z.endTime}). Choose an earlier start time.';
+      }
+      if (isToday && start <= nowMin) {
+        return 'That start time has already passed. Choose a later time.';
+      }
+    } else {
+      if (_isClosedNow(z)) return null; // free right now: handled by the "free" notice
+      start = nowMin;
+    }
+
+    if (start + _minutes > close) {
+      final max = (close - start) ~/ _step * _step;
+      return max < _step
+          ? 'Too close to closing time (${z.endTime}) to start a session. Choose an earlier start time.'
+          : 'That would run past closing time (${z.endTime}). The most you can book from this start is '
+              '${fmtDuration(max)}. Shorten the duration or start earlier.';
+    }
+    return null;
+  }
+
   // Today, or the next charged day when today is a Sunday (no charge on Sundays)
   DateTime get _defaultDate {
     var d = _today;
@@ -189,33 +229,58 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   String _hm(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-  Future<void> _submit() async {
-    setState(() {
-      _submitting = true;
-      _error = null;
-    });
+  // Opens the payment pages: choose how to pay, then the booking is made and confirmed
+  void _submit() {
+    final zone = _zone;
+    final vehicleId = _vehicleId;
+    if (zone == null || vehicleId == null) return;
+
+    final vehicles = context.read<VehiclesProvider>().vehicles;
+    final plate = vehicles.where((v) => v.id == vehicleId).map((v) => v.plateNumber).firstOrNull ?? '';
     final ymd = DateFormat('yyyy-MM-dd');
     final isToday = ymd.format(_date) == ymd.format(_today);
+    final date = isToday ? null : ymd.format(_date);
+    final startAt = (_chooseStart && _startTime != null) ? _hm(_startTime!) : null;
+    final minutes = _minutes;
+    final when = startAt == null ? 'Right now' : '${fmtDate(_date)}, ${_startTime!.format(context)}';
+    final sessions = context.read<SessionsProvider>();
 
-    final result = await context.read<SessionsProvider>().create(
-          vehicleId: _vehicleId!,
-          zoneId: _zoneId!,
-          durationMinutes: _minutes,
-          date: isToday ? null : ymd.format(_date),
-          startAt: (_chooseStart && _startTime != null) ? _hm(_startTime!) : null,
-          simulateFailure: _simulateFailure,
+    final request = PaymentRequest(
+      title: 'Parking payment',
+      amount: _cost,
+      summary: [('Vehicle', plate), ('Zone', zone.name), ('Starts', when), ('Duration', fmtDuration(minutes))],
+      pay: (method, {required simulateFailure}) async {
+        final result = await sessions.create(
+          vehicleId: vehicleId,
+          zoneId: zone.id,
+          durationMinutes: minutes,
+          date: date,
+          startAt: startAt,
+          paymentMethod: method.code,
+          simulateFailure: simulateFailure,
         );
-    if (!mounted) return;
-    if (result.session != null) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => PaymentResultScreen(session: result.session!)),
-      );
-    } else {
-      setState(() {
-        _submitting = false;
-        _error = result.error;
-      });
-    }
+        final session = result.session;
+        final receipt = result.receipt;
+        if (session == null || receipt == null) {
+          return PaymentOutcome.failure(result.error ?? 'Something went wrong. Please try again.',
+              paymentFailed: result.paymentFailed);
+        }
+        return PaymentOutcome.success(
+          receipt: receipt,
+          message: session.status == 'SCHEDULED'
+              ? 'Your session will start automatically at ${fmtTime(session.activationAt)}. You do not need to do anything else.'
+              : 'Your session is active now.',
+          details: [
+            ('Vehicle', session.plateNumber ?? plate),
+            ('Zone', session.zoneName),
+            ('Starts', fmtDateTime(session.activationAt)),
+            ('Ends', fmtDateTime(session.plannedEnd)),
+            ('Duration', fmtDuration(session.durationMinutes)),
+          ],
+        );
+      },
+    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaymentMethodScreen(request: request)));
   }
 
   Widget _label(String text) => Padding(
@@ -253,7 +318,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // Outside operating hours parking is free, so "start now" has nothing to pay for.
     // Paying is only offered once the driver has chosen a start time.
     final freeNow = zone != null && !_chooseStart && _isClosedNow(zone);
-    final canSubmit = !_submitting && selectedVehicle != null && zone != null && !freeNow;
+    final timeError = _timeError;
+    final canSubmit = selectedVehicle != null && zone != null && !freeNow && timeError == null;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -391,6 +457,27 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
           ],
         ),
+        if (timeError != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            key: const Key('time-error'),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, color: theme.colorScheme.onErrorContainer),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(timeError, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         Card(
           child: Padding(
@@ -405,23 +492,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
           ),
         ),
-        if (kDebugMode)
-          SwitchListTile(
-            title: const Text('Simulate payment failure (debug only)'),
-            value: _simulateFailure,
-            onChanged: (v) => setState(() => _simulateFailure = v),
-          ),
-        if (_error != null) ...[
-          const SizedBox(height: 12),
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-        ],
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: canSubmit ? _submit : null,
-          icon: _submitting
-              ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.payment),
-          label: Text(freeNow ? 'No payment needed right now' : 'Pay ${fmtMoney(_cost)}'),
+          icon: const Icon(Icons.payment),
+          label: Text(freeNow
+              ? 'No payment needed right now'
+              : timeError != null
+                  ? 'Choose a valid time to continue'
+                  : 'Pay ${fmtMoney(_cost)}'),
         ),
         const SizedBox(height: 24),
       ],

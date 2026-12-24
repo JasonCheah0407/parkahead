@@ -10,7 +10,12 @@ import '../../providers/my_summons_provider.dart';
 import '../../providers/notifications_provider.dart';
 import '../../providers/sessions_provider.dart';
 import '../../widgets/clock_header.dart';
+import '../../core/app_theme.dart';
 import '../../widgets/countdown.dart';
+import '../../widgets/hero_card.dart';
+import '../../widgets/motion.dart';
+import '../../widgets/press_scale.dart';
+import '../../widgets/skeleton.dart';
 import '../../widgets/plate_badge.dart';
 import '../../widgets/zone_weather_card.dart';
 import 'schedule_screen.dart';
@@ -98,62 +103,82 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Text(firstName.isEmpty ? _greeting() : '${_greeting()}, $firstName',
-              style: theme.textTheme.titleMedium),
-          const ClockHeader(showStatus: false),
+          RiseIn(
+            index: 0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(firstName.isEmpty ? _greeting() : '${_greeting()}, $firstName',
+                    style: theme.textTheme.titleMedium),
+                const ClockHeader(showStatus: false),
+              ],
+            ),
+          ),
           const SizedBox(height: 16),
 
           if (summons.unpaidCount > 0)
-            _AlertBanner(
-              icon: Icons.gavel,
-              color: theme.colorScheme.errorContainer,
-              onColor: theme.colorScheme.onErrorContainer,
-              text: summons.unpaidCount == 1
-                  ? '1 unpaid summons · ${fmtMoney(summons.unpaidTotal)}'
-                  : '${summons.unpaidCount} unpaid summonses · ${fmtMoney(summons.unpaidTotal)}',
-              action: 'Pay',
-              onTap: () => widget.onNavigate(DriverTab.summons),
+            RiseIn(
+              index: 1,
+              child: _AlertBanner(
+                icon: Icons.gavel,
+                color: theme.colorScheme.errorContainer,
+                onColor: theme.colorScheme.onErrorContainer,
+                text: summons.unpaidCount == 1
+                    ? '1 unpaid summons · ${fmtMoney(summons.unpaidTotal)}'
+                    : '${summons.unpaidCount} unpaid summonses · ${fmtMoney(summons.unpaidTotal)}',
+                action: 'Pay',
+                onTap: () => widget.onNavigate(DriverTab.summons),
+              ),
             ),
           if (weather != null)
-            _AlertBanner(
-              icon: Icons.thunderstorm_outlined,
-              color: theme.colorScheme.tertiaryContainer,
-              onColor: theme.colorScheme.onTertiaryContainer,
-              text: weather.body,
-              action: 'View',
-              onTap: () => widget.onNavigate(DriverTab.alerts),
+            RiseIn(
+              index: 1,
+              child: _AlertBanner(
+                icon: Icons.thunderstorm_outlined,
+                color: theme.colorScheme.tertiaryContainer,
+                onColor: theme.colorScheme.onTertiaryContainer,
+                text: weather.body,
+                action: 'View',
+                onTap: () => widget.onNavigate(DriverTab.alerts),
+              ),
             ),
 
           if (active != null)
-            _ActiveCard(
-              session: active,
-              warnMinutes: _warnMinutes,
-              onExtend: () => _open(ScheduleScreen(
-                initialVehicleId: active.vehicleId,
-                initialZoneId: active.zoneId,
-                initialStart: toMy(active.plannedEnd),
-              )),
+            RiseIn(
+              index: 2,
+              child: _ActiveCard(
+                session: active,
+                warnMinutes: _warnMinutes,
+                onExtend: () => _open(ScheduleScreen(
+                  initialVehicleId: active.vehicleId,
+                  initialZoneId: active.zoneId,
+                  initialStart: toMy(active.plannedEnd),
+                )),
+              ),
             )
           else if (upcoming != null)
-            _UpcomingCard(session: upcoming)
+            RiseIn(index: 2, child: _UpcomingCard(session: upcoming))
           else if (sessions.loading && sessions.sessions.isEmpty)
-            const Card(child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())))
+            const SkeletonCard(height: 190)
           else
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Icon(Icons.local_parking, size: 48, color: theme.colorScheme.primary),
-                    const SizedBox(height: 8),
-                    Text('Not parked right now', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.add),
-                      label: const Text('Park now'),
-                      onPressed: () => _open(const ScheduleScreen()),
-                    ),
-                  ],
+            RiseIn(
+              index: 2,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      Icon(Icons.local_parking, size: 48, color: theme.colorScheme.primary),
+                      const SizedBox(height: 8),
+                      Text('Not parked right now', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.add),
+                        label: const Text('Park now'),
+                        onPressed: () => _open(const ScheduleScreen()),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -161,10 +186,13 @@ class _HomeScreenState extends State<HomeScreen> {
           // Weather where the driver is parked (or will be parked next)
           if (active != null || upcoming != null) ...[
             const SizedBox(height: 12),
-            ZoneWeatherCard(
-              zoneId: (active ?? upcoming)!.zoneId,
-              zoneName: (active ?? upcoming)!.zoneName,
-              parkedNow: active != null,
+            RiseIn(
+              index: 3,
+              child: ZoneWeatherCard(
+                zoneId: (active ?? upcoming)!.zoneId,
+                zoneName: (active ?? upcoming)!.zoneName,
+                parkedNow: active != null,
+              ),
             ),
           ],
 
@@ -178,26 +206,34 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          if (payments.payments.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  payments.loading ? 'Loading…' : 'No activity yet. Your payments will show up here.',
-                  style: theme.textTheme.bodyMedium,
+          if (payments.payments.isEmpty && payments.loading)
+            const SkeletonRows(count: 2)
+          else if (payments.payments.isEmpty)
+            RiseIn(
+              index: 4,
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    payments.loading ? 'Loading…' : 'No activity yet. Your payments will show up here.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
                 ),
               ),
             )
           else
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (var i = 0; i < payments.payments.take(3).length; i++) ...[
-                    if (i > 0) const Divider(height: 1),
-                    _ActivityTile(payment: payments.payments[i]),
+            RiseIn(
+              index: 4,
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < payments.payments.take(3).length; i++) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _ActivityTile(payment: payments.payments[i]),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
         ],
@@ -225,7 +261,9 @@ class _AlertBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return PressScale(
+        pressedScale: 0.97,
+        child: Card(
       color: color,
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
@@ -244,7 +282,7 @@ class _AlertBanner extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -262,11 +300,12 @@ class _ActiveCard extends StatelessWidget {
     final start = session.startTime ?? session.activationAt;
     final left = end.difference(appNow());
     final ending = left.inMinutes < warnMinutes;
-    final color = ending ? Colors.orange.shade800 : Colors.green.shade700;
+    final color = ending ? AppColors.warn : AppColors.ink;
     final total = end.difference(start).inSeconds;
     final progress = total <= 0 ? 1.0 : (1 - left.inSeconds / total).clamp(0.0, 1.0);
 
-    return Card(
+    return HeroCard(
+      padding: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -288,6 +327,7 @@ class _ActiveCard extends StatelessWidget {
             Text(ending ? 'Ending soon' : 'Time left', style: theme.textTheme.labelMedium),
             Countdown(
               end: end,
+              pulseBelow: Duration(minutes: warnMinutes),
               style: theme.textTheme.displaySmall?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: color,
@@ -295,13 +335,13 @@ class _ActiveCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: progress, color: color, minHeight: 6),
+            AnimatedProgressBar(value: progress, color: color),
             const SizedBox(height: 8),
             Text('Ends at ${fmtTime(end)}'),
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,
-              child: FilledButton.tonalIcon(
+              child: FilledButton.icon(
                 icon: const Icon(Icons.more_time),
                 label: const Text('Park again after this'),
                 onPressed: onExtend,

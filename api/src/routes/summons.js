@@ -13,6 +13,7 @@ const { assess } = require('../services/enforcementService');
 const notifications = require('../services/notificationService');
 const { parseId } = require('../utils/params');
 const paymentService = require('../services/paymentService');
+const { CODES: PAYMENT_METHODS } = require('../config/paymentMethods');
 
 const router = express.Router();
 router.use(auth);
@@ -196,6 +197,10 @@ router.post('/:id/pay', requireRole('driver'), async (req, res, next) => {
   try {
     const id = parseId(req.params.id);
     const simulateFailure = !!req.body && req.body.simulate_failure === true;
+    const method = req.body && req.body.payment_method;
+    if (method !== undefined && !PAYMENT_METHODS.includes(method)) {
+      throw new HttpError(400, 'Choose one of the listed payment methods');
+    }
 
     await conn.beginTransaction();
 
@@ -231,13 +236,20 @@ router.post('/:id/pay', requireRole('driver'), async (req, res, next) => {
       paidSql,
       id
     ]);
-    await conn.execute(
-      "INSERT INTO payments (user_id, type, reference_id, amount, status, paid_at) VALUES (?, 'SUMMONS', ?, ?, 'SUCCESS', ?)",
-      [req.user.id, id, amount, paidSql]
-    );
+    const paid = await paymentService.recordPayment(conn, {
+      userId: req.user.id,
+      type: 'SUMMONS',
+      referenceId: id,
+      amount,
+      method: method || null,
+      paidAtSql: paidSql
+    });
 
     await conn.commit();
-    res.json({ summons: { id, status: 'PAID', fine_amount: amount, paid_at: paidAt.toDate() } });
+    res.json({
+      summons: { id, status: 'PAID', fine_amount: amount, paid_at: paidAt.toDate() },
+      payment: paid
+    });
   } catch (err) {
     await conn.rollback().catch(() => {});
     next(err);

@@ -19,4 +19,7 @@ const loginLimiter = make(15, 10, 'Too many login attempts. Try again in a few m
 // Account spam
 const registerLimiter = make(60, 10, 'Too many sign-ups from this network. Try again later.');
 
-module.exports = { apiLimiter, loginLimiter, registerLimiter };
+// Trying codes: with the per-code limit of 5 tries, this stops guessing across many requests
+const resetLimiter = make(15, 10, 'Too many attempts. Try again in a few minutes.');
+
+module.exports = { apiLimiter, loginLimiter, registerLimiter, resetLimiter };

@@ -226,6 +226,21 @@ class _DemoToolsScreenState extends State<DemoToolsScreen> {
                     ],
                   ),
 
+                // ----- Payments -----
+                _section(
+                  'Payments',
+                  'Payments are simulated. Use this to show the "Payment failed" page in a presentation.',
+                  [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Make the next payment fail'),
+                      subtitle: const Text('Applies to the next payment on this phone, then switches itself off.'),
+                      value: demo.failNextPayment,
+                      onChanged: _busy ? null : demo.setFailNextPayment,
+                    ),
+                  ],
+                ),
+
                 // ----- Jobs -----
                 _section(
                   'Background jobs',

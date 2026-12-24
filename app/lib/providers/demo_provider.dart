@@ -14,6 +14,24 @@ class DemoProvider extends ChangeNotifier {
   String? weatherScenario; // null = the real forecast
   DateTime? serverNow;
 
+  /// "Make the next payment fail" (this phone only): used up by the next payment
+  bool failNextPayment = false;
+
+  void setFailNextPayment(bool v) {
+    failNextPayment = v;
+    notifyListeners();
+  }
+
+  /// True once, if the switch was on
+  bool consumeFailNextPayment() {
+    final v = failNextPayment;
+    if (v) {
+      failNextPayment = false;
+      notifyListeners();
+    }
+    return v;
+  }
+
   void _apply(Map<String, dynamic> s) {
     enabled = true;
     offsetMinutes = (s['offset_minutes'] as num).toInt();
@@ -43,6 +61,7 @@ class DemoProvider extends ChangeNotifier {
     enabled = null;
     offsetMinutes = 0;
     weatherScenario = null;
+    failNextPayment = false;
     demoClockOffset = Duration.zero;
     notifyListeners();
   }

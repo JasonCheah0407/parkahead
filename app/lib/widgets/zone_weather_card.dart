@@ -1,8 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../core/api_client.dart';
 import '../core/format.dart';
+import '../core/haptics.dart';
+import 'press_scale.dart';
+import 'weather_glyph.dart';
 
 class _Hour {
   final DateTime time;
@@ -10,7 +15,13 @@ class _Hour {
   final int rainChance;
   final int code;
   final String description;
-  const _Hour(this.time, this.temp, this.rainChance, this.code, this.description);
+  const _Hour(
+    this.time,
+    this.temp,
+    this.rainChance,
+    this.code,
+    this.description,
+  );
 }
 
 /// Current weather plus the next few hours at one parking zone.
@@ -45,7 +56,10 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
     super.initState();
     _load();
     // The server caches for 10 minutes, so there is no point asking more often
-    _refresh = Timer.periodic(const Duration(minutes: 10), (_) => _load(silent: true));
+    _refresh = Timer.periodic(
+      const Duration(minutes: 10),
+      (_) => _load(silent: true),
+    );
   }
 
   @override
@@ -63,8 +77,10 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
   Future<void> _load({bool silent = false}) async {
     if (!silent) setState(() => _loading = true);
     try {
-      final res = await ApiClient.instance.dio
-          .get('/weather', queryParameters: {'zone_id': widget.zoneId});
+      final res = await ApiClient.instance.dio.get(
+        '/weather',
+        queryParameters: {'zone_id': widget.zoneId},
+      );
       final d = res.data as Map<String, dynamic>;
       final cur = d['current'] as Map<String, dynamic>;
       final hours = (d['hours'] as List).map((j) {
@@ -115,7 +131,8 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
     return Theme.of(context).colorScheme.onSurfaceVariant;
   }
 
-  static String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  static String _cap(String s) =>
+      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
   // A one-line heads-up about rain, most relevant first
   String? _headsUp() {
@@ -142,8 +159,11 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final title = widget.title ??
-        (widget.parkedNow ? 'Weather where you are parked' : 'Weather at your next parking');
+    final title =
+        widget.title ??
+        (widget.parkedNow
+            ? 'Weather where you are parked'
+            : 'Weather at your next parking');
 
     // Loading and error states stay one compact row
     if (_loading && _hours.isEmpty) {
@@ -152,9 +172,18 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              const SizedBox(
+                height: 18,
+                width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
               const SizedBox(width: 12),
-              Expanded(child: Text('Loading weather…', style: theme.textTheme.bodyMedium)),
+              Expanded(
+                child: Text(
+                  'Loading weather…',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
             ],
           ),
         ),
@@ -168,7 +197,9 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
             children: [
               const Icon(Icons.cloud_off),
               const SizedBox(width: 12),
-              const Expanded(child: Text('Weather is not available right now.')),
+              const Expanded(
+                child: Text('Weather is not available right now.'),
+              ),
               TextButton(onPressed: _load, child: const Text('Retry')),
             ],
           ),
@@ -179,124 +210,180 @@ class _ZoneWeatherCardState extends State<ZoneWeatherCard> {
     final tip = _headsUp();
     final hint = _rainHintShort();
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Semantics(
-        button: true,
-        expanded: _expanded,
-        onTapHint: _expanded ? 'Show less weather' : 'Show more weather',
-        child: InkWell(
-          onTap: () => setState(() => _expanded = !_expanded),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-              alignment: Alignment.topCenter,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ----- Collapsed row: always visible -----
-                  Row(
-                    children: [
-                      Icon(_icon(_code), size: 30, color: _color(context, _code)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('$_temp°C · ${_cap(_description)}',
+    return PressScale(
+      pressedScale: 0.98,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Semantics(
+          button: true,
+          expanded: _expanded,
+          onTapHint: _expanded ? 'Show less weather' : 'Show more weather',
+          child: InkWell(
+            onTap: () {
+            Haptics.tap();
+            setState(() => _expanded = !_expanded);
+          },
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOut,
+                alignment: Alignment.topCenter,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ----- Collapsed row: always visible -----
+                    Row(
+                      children: [
+                        WeatherGlyph(
+                          code: _code,
+                          size: 34,
+                          color: _color(context, _code),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '$_temp°C · ${_cap(_description)}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                            Text(widget.zoneName,
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-                          ],
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                widget.zoneName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (hint != null && !_expanded) ...[
-                        const SizedBox(width: 8),
+                        if (hint != null && !_expanded) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.tertiaryContainer,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.umbrella,
+                                  size: 14,
+                                  color: theme.colorScheme.onTertiaryContainer,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  hint,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color:
+                                        theme.colorScheme.onTertiaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: 4),
+                        AnimatedRotation(
+                          turns: _expanded ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 250),
+                          child: const Icon(Icons.expand_more),
+                        ),
+                      ],
+                    ),
+
+                    // ----- Expanded details: only after a tap -----
+                    if (_expanded) ...[
+                      const SizedBox(height: 12),
+                      Text(title, style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 4),
+                      Text('Feels like $_feels°C'),
+                      if (tip != null) ...[
+                        const SizedBox(height: 12),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: theme.colorScheme.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.umbrella, size: 14, color: theme.colorScheme.onTertiaryContainer),
-                              const SizedBox(width: 4),
-                              Text(hint,
-                                  style: theme.textTheme.labelSmall
-                                      ?.copyWith(color: theme.colorScheme.onTertiaryContainer)),
+                              Icon(
+                                Icons.umbrella,
+                                size: 18,
+                                color: theme.colorScheme.onTertiaryContainer,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tip,
+                                  style: TextStyle(
+                                    color:
+                                        theme.colorScheme.onTertiaryContainer,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       ],
-                      const SizedBox(width: 4),
-                      AnimatedRotation(
-                        turns: _expanded ? 0.5 : 0,
-                        duration: const Duration(milliseconds: 250),
-                        child: const Icon(Icons.expand_more),
-                      ),
-                    ],
-                  ),
-
-                  // ----- Expanded details: only after a tap -----
-                  if (_expanded) ...[
-                    const SizedBox(height: 12),
-                    Text(title, style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 4),
-                    Text('Feels like $_feels°C'),
-                    if (tip != null) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.tertiaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
+                      if (_hours.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Row(
                           children: [
-                            Icon(Icons.umbrella, size: 18, color: theme.colorScheme.onTertiaryContainer),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(tip,
-                                  style: TextStyle(color: theme.colorScheme.onTertiaryContainer)),
-                            ),
+                            for (final h in _hours)
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      DateFormat('h a').format(toMy(h.time)),
+                                      style: theme.textTheme.labelMedium,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Tooltip(
+                                      message: _cap(h.description),
+                                      child: Icon(
+                                        _icon(h.code),
+                                        color: _color(context, h.code),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${h.temp}°',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${h.rainChance}%',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: Colors.blue.shade700,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
-                      ),
-                    ],
-                    if (_hours.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          for (final h in _hours)
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  Text(DateFormat('h a').format(toMy(h.time)),
-                                      style: theme.textTheme.labelMedium),
-                                  const SizedBox(height: 4),
-                                  Tooltip(
-                                    message: _cap(h.description),
-                                    child: Icon(_icon(h.code), color: _color(context, h.code)),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text('${h.temp}°', style: const TextStyle(fontWeight: FontWeight.w600)),
-                                  Text('${h.rainChance}%',
-                                      style: theme.textTheme.labelSmall?.copyWith(color: Colors.blue.shade700)),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
+                      ],
                     ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

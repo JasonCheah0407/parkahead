@@ -8,6 +8,7 @@ const HttpError = require('../utils/httpError');
 const clock = require('../utils/clock');
 const { inMY, atMY, toSql } = require('../utils/time');
 const paymentService = require('../services/paymentService');
+const { CODES: PAYMENT_METHODS } = require('../config/paymentMethods');
 
 const router = express.Router();
 router.use(auth, requireRole('driver'));
@@ -29,12 +30,13 @@ const createSchema = z.object({
     .refine((n) => n % STEP_MINUTES === 0, 'Duration must be in 30-minute steps'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional(),
   start_at: z .string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Start time must be HH:mm (24-hour)').optional(),
+  payment_method: z.enum(PAYMENT_METHODS).optional(), // how the driver chose to pay (simulated)
   simulate_failure: z.boolean().optional() // test the payment-failure path (ignored in production)
 });
 
 // POST /sessions: pay for a parking session, now or scheduled for later
 router.post('/', validate(createSchema), async (req, res, next) => {
-  const { vehicle_id, zone_id, duration_minutes, date, start_at, simulate_failure } = req.body;
+  const { vehicle_id, zone_id, duration_minutes, date, start_at, simulate_failure, payment_method } = req.body;
   const conn = await pool.getConnection();
 
   try {
@@ -155,10 +157,13 @@ router.post('/', validate(createSchema), async (req, res, next) => {
       ]
     );
 
-    await conn.execute(
-      "INSERT INTO payments (user_id, type, reference_id, amount, status) VALUES (?, 'SESSION', ?, ?, 'SUCCESS')",
-      [req.user.id, ins.insertId, amount]
-    );
+    const paid = await paymentService.recordPayment(conn, {
+      userId: req.user.id,
+      type: 'SESSION',
+      referenceId: ins.insertId,
+      amount,
+      method: payment_method || null
+    });
 
     await conn.commit();
 
@@ -174,7 +179,8 @@ router.post('/', validate(createSchema), async (req, res, next) => {
         end_time: isActive ? end.toDate() : null,
         duration_minutes,
         amount
-      }
+      },
+      payment: paid
     });
   } catch (err) {
     await conn.rollback().catch(() => {});

@@ -10,7 +10,7 @@ router.use(auth, requireRole('driver'));
 router.get('/', async (req, res, next) => {
   try {
     const [rows] = await pool.execute(
-      `SELECT p.id, p.type, p.amount, p.status, p.paid_at,
+      `SELECT p.id, p.type, p.amount, p.status, p.paid_at, p.method, p.reference,
               COALESCE(vs.plate_number, sm.plate_number) AS plate_number,
               COALESCE(zs.name, zm.name) AS zone_name,
               sm.offence, s.duration_minutes,

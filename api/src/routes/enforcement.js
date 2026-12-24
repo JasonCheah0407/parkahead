@@ -65,7 +65,7 @@ router.get('/payments', async (req, res, next) => {
     }
 
     const [rows] = await pool.execute(
-      `SELECT p.id, p.type, p.reference_id, p.amount, p.status, p.paid_at,
+      `SELECT p.id, p.type, p.reference_id, p.amount, p.status, p.paid_at, p.method, p.reference,
               COALESCE(vs.plate_number, sm.plate_number) AS plate_number,
               u.name AS payer_name
        FROM payments p

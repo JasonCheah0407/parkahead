@@ -3,6 +3,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'constants.dart';
 
 class ApiClient {
+  /// Called when the server rejects our saved login (for example the password was reset on another
+  /// phone). AuthProvider uses it to send the user back to the login screen.
+  void Function()? onUnauthorized;
+
   ApiClient._() {
     dio = Dio(BaseOptions(
       baseUrl: AppConfig.baseUrl,
@@ -19,6 +23,19 @@ class ApiClient {
           options.headers['Authorization'] = 'Bearer $token';
         }
         handler.next(options);
+      },
+      onError: (err, handler) async {
+        final path = err.requestOptions.path;
+        final hadToken = err.requestOptions.headers['Authorization'] != null;
+        final isAuthCall = path.startsWith('/auth/login') ||
+            path.startsWith('/auth/register') ||
+            path.startsWith('/auth/forgot-password') ||
+            path.startsWith('/auth/reset-password');
+        if (err.response?.statusCode == 401 && hadToken && !isAuthCall) {
+          await storage.delete(key: _tokenKey);
+          onUnauthorized?.call();
+        }
+        handler.next(err);
       },
     ));
   }

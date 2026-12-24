@@ -1,11 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/parking_session.dart';
+import '../models/payment_flow.dart';
 
 class CreateSessionResult {
   final ParkingSession? session;
+  final PaymentReceipt? receipt;
   final String? error;
-  const CreateSessionResult({this.session, this.error});
+  final bool paymentFailed; // the (simulated) payment itself was refused
+  const CreateSessionResult({this.session, this.receipt, this.error, this.paymentFailed = false});
 }
 
 class SessionsProvider extends ChangeNotifier {
@@ -64,6 +68,7 @@ class SessionsProvider extends ChangeNotifier {
     required int durationMinutes,
     String? date,     // YYYY-MM-DD, leave null for today
     String? startAt,  // HH:mm, leave null for the default start
+    String? paymentMethod, // code from the payment method page
     bool simulateFailure = false,
   }) async {
     try {
@@ -73,13 +78,21 @@ class SessionsProvider extends ChangeNotifier {
         'duration_minutes': durationMinutes,
         'date': ?date,
         'start_at': ?startAt,
+        'payment_method': ?paymentMethod,
         if (simulateFailure) 'simulate_failure': true,
       });
       final session = ParkingSession.fromJson(res.data['session'] as Map<String, dynamic>);
       load(silent: true); // refresh the list in the background
-      return CreateSessionResult(session: session);
+      final pay = res.data['payment'];
+      return CreateSessionResult(
+        session: session,
+        receipt: pay is Map<String, dynamic> ? PaymentReceipt.fromJson(pay) : null,
+      );
     } catch (e) {
-      return CreateSessionResult(error: apiErrorMessage(e));
+      return CreateSessionResult(
+        error: apiErrorMessage(e),
+        paymentFailed: e is DioException && e.response?.statusCode == 402,
+      );
     }
   }
 }

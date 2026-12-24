@@ -312,14 +312,12 @@ describe('parking sessions', () => {
   });
 
   test('failed payment is 402 and creates no session', async () => {
-    const d = bookableDate(4);
-    const res = await book(alice.token, { vehicle_id: aliceCar.id, zone_id: zone.id, duration_minutes: 60, date: d, start_at: '13:00', simulate_failure: true });
+    const count = async () =>
+      (await pool.query('SELECT COUNT(*) c FROM parking_sessions WHERE vehicle_id = ?', [aliceCar.id]))[0][0].c;
+    const before = await count();
+    const res = await book(alice.token, { vehicle_id: aliceCar.id, zone_id: zone.id, duration_minutes: 60, date: bookableDate(4), start_at: '13:00', simulate_failure: true });
     expect(res.status).toBe(402);
-    const [rows] = await pool.query(
-      "SELECT COUNT(*) c FROM parking_sessions WHERE vehicle_id = ? AND DATE(CONVERT_TZ(activation_at,'+00:00','+08:00')) = ?",
-      [aliceCar.id, d]
-    );
-    expect(rows[0].c).toBe(0);
+    expect(await count()).toBe(before); // nothing was saved
   });
 
   test("a driver only sees their own sessions", async () => {

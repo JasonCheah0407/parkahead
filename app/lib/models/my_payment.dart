@@ -8,6 +8,8 @@ class MyPayment {
   final String? zoneName;
   final String? offence;
   final int? durationMinutes;
+  final String? method; // payment method code, null for older payments
+  final String? reference;
   final String? sessionStatus; // SCHEDULED, ACTIVE, EXPIRED, CANCELLED (parking payments only)
   final DateTime? sessionStart;
   final DateTime? sessionEnd;
@@ -22,6 +24,8 @@ class MyPayment {
     required this.zoneName,
     required this.offence,
     required this.durationMinutes,
+    this.method,
+    this.reference,
     this.sessionStatus,
     this.sessionStart,
     this.sessionEnd,
@@ -39,6 +43,8 @@ class MyPayment {
         zoneName: j['zone_name'] as String?,
         offence: j['offence'] as String?,
         durationMinutes: j['duration_minutes'] as int?,
+        method: j['method'] as String?,
+        reference: j['reference'] as String?,
         sessionStatus: j['session_status'] as String?,
         sessionStart: _date(j['session_start']),
         sessionEnd: _date(j['session_end']),
